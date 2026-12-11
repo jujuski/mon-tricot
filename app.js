@@ -1,0 +1,385 @@
+"use strict";
+
+// Le modèle fonctionne aussi dans Node pour tester les règles sans dépendance.
+const MonTricot = (() => {
+  const MAX = Number.MAX_SAFE_INTEGER;
+  const HISTORY_LIMIT = 100;
+  const clone = (value) => JSON.parse(JSON.stringify(value));
+  const id = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const integer = (value, min = 0) => Number.isSafeInteger(value) && value >= min;
+  function name(value) {
+    if (typeof value !== "string" || !value.trim() || value.trim().length > 80) throw new Error("Saisissez un nom de 1 à 80 caractères.");
+    return value.trim();
+  }
+  function counter(value) {
+    if (!value || typeof value.id !== "string" || !value.id) throw new Error("Identifiant du sous-compteur invalide.");
+    if (!integer(value.frequency, 1)) throw new Error("La fréquence doit être un entier positif valide.");
+    if (!integer(value.currentRows) || value.currentRows >= value.frequency) throw new Error("Corrigez explicitement les rangs en cours : ils doivent être compris entre 0 et la fréquence moins 1.");
+    if (!integer(value.completedSeries)) throw new Error("Le nombre de séries terminées doit être un entier positif ou nul.");
+    if (value.goal !== null && !integer(value.goal, 1)) throw new Error("L’objectif doit être vide ou être un entier strictement positif.");
+    if (!["active", "paused", "finished"].includes(value.status)) throw new Error("État du sous-compteur invalide.");
+    if (value.goal !== null && value.completedSeries > value.goal) throw new Error("L’objectif ne peut pas être inférieur aux séries déjà terminées.");
+    if (value.goal !== null && value.completedSeries === value.goal && (value.currentRows !== 0 || value.status !== "finished")) throw new Error("Objectif atteint : les rangs en cours doivent être à zéro et l’état doit être terminé.");
+    if (typeof value.notice !== "boolean") throw new Error("Alerte du sous-compteur invalide.");
+    return { id: value.id, name: name(value.name), frequency: value.frequency, currentRows: value.currentRows, completedSeries: value.completedSeries, goal: value.goal, status: value.status, notice: value.notice };
+  }
+  function snapshot(value) {
+    if (!value || !integer(value.totalRows) || !Array.isArray(value.counters)) throw new Error("Compteurs invalides.");
+    const counters = value.counters.map(counter);
+    if (new Set(counters.map((item) => item.id)).size !== counters.length) throw new Error("Identifiants de sous-compteurs dupliqués.");
+    return { totalRows: value.totalRows, counters };
+  }
+  const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function createProject(projectName) {
+    return { id: id(), name: name(projectName), totalRows: 0, counters: [], history: [] };
+  }
+  function createCounter(project, values) {
+    const item = counter({ id: id(), name: values.name, frequency: values.frequency ?? 8, currentRows: 0, completedSeries: 0, goal: values.goal ?? null, status: "active", notice: false });
+    project.counters.push(item);
+    project.history = [];
+    return item;
+  }
+  function editCounter(project, counterId, values) {
+    const index = project.counters.findIndex((item) => item.id === counterId);
+    if (index < 0) throw new Error("Sous-compteur introuvable.");
+    const item = { ...project.counters[index], ...values, id: counterId, notice: false };
+    // Un changement de fréquence conserve les séries et les rangs saisis.
+    // Seule une correction explicite de l'utilisateur peut les changer.
+    if (item.goal !== null && item.completedSeries === item.goal) item.status = "finished";
+    const validated = counter(item);
+    project.counters[index] = validated;
+    project.history = [];
+    return validated;
+  }
+  function toggleCounter(project, counterId) {
+    const item = project.counters.find((entry) => entry.id === counterId);
+    if (!item) throw new Error("Sous-compteur introuvable.");
+    if (item.status === "finished" && item.goal !== null && item.completedSeries === item.goal) throw new Error("Pour reprendre, relevez ou retirez l’objectif dans les réglages.");
+    return editCounter(project, counterId, { status: item.status === "active" ? "paused" : "active" });
+  }
+  function resetCounter(project, counterId) {
+    return editCounter(project, counterId, { currentRows: 0, completedSeries: 0, status: "active" });
+  }
+  function deleteCounter(project, counterId) {
+    if (!project.counters.some((item) => item.id === counterId)) throw new Error("Sous-compteur introuvable.");
+    project.counters = project.counters.filter((item) => item.id !== counterId);
+    project.history = [];
+  }
+  function nextRow(previous) {
+    const next = clone(previous);
+    if (next.totalRows >= MAX) throw new Error("La limite du compteur principal est atteinte.");
+    next.totalRows += 1;
+    for (const item of next.counters) {
+      if (item.status !== "active") continue;
+      item.notice = false;
+      item.currentRows += 1;
+      if (item.currentRows === item.frequency) {
+        if (item.completedSeries >= MAX) throw new Error(`La limite de séries de « ${item.name} » est atteinte.`);
+        item.currentRows = 0;
+        item.completedSeries += 1;
+        item.notice = true;
+        if (item.goal !== null && item.completedSeries === item.goal) item.status = "finished";
+      }
+    }
+    return next;
+  }
+  function addRow(project) {
+    const before = snapshot(project);
+    const after = nextRow(before);
+    project.history.push({ before, after });
+    if (project.history.length > HISTORY_LIMIT) project.history.shift();
+    Object.assign(project, clone(after));
+    return project.counters.filter((item, index) => before.counters[index].status === "active" && item.notice);
+  }
+  function undoRow(project) {
+    const entry = project.history.at(-1);
+    if (!entry) throw new Error("Aucun ajout de rang à annuler depuis la dernière modification.");
+    if (!equal(snapshot(project), entry.after)) {
+      project.history = [];
+      throw new Error("L’ouvrage a été modifié. L’ancien historique a été effacé pour protéger vos compteurs.");
+    }
+    Object.assign(project, clone(entry.before));
+    project.history.pop();
+  }
+  function resetProject(project) {
+    project.totalRows = 0;
+    project.counters = project.counters.map((item) => ({ ...item, currentRows: 0, completedSeries: 0, status: "active", notice: false }));
+    project.history = [];
+  }
+  function validateState(value) {
+    if (!value || value.version !== 2 || !Array.isArray(value.projects)) throw new Error("Sauvegarde de format inconnu.");
+    const projects = value.projects.map((project) => {
+      if (!project || typeof project.id !== "string" || !project.id || !Array.isArray(project.history) || project.history.length > HISTORY_LIMIT) throw new Error("Ouvrage invalide.");
+      const current = snapshot(project);
+      const history = project.history.map((entry) => {
+        if (!entry || typeof entry !== "object") throw new Error("Historique invalide.");
+        return { before: snapshot(entry.before), after: snapshot(entry.after) };
+      });
+      for (let i = 0; i < history.length; i++) {
+        if (!equal(nextRow(history[i].before), history[i].after) || (i > 0 && !equal(history[i - 1].after, history[i].before))) throw new Error("Historique incohérent.");
+      }
+      if (history.length && !equal(history.at(-1).after, current)) throw new Error("Historique incompatible avec les compteurs.");
+      return { id: project.id, name: name(project.name), ...current, history };
+    });
+    const ids = new Set(projects.map((project) => project.id));
+    if (ids.size !== projects.length) throw new Error("Identifiants d’ouvrages dupliqués.");
+    return { version: 2, projects, activeId: ids.has(value.activeId) ? value.activeId : (projects[0]?.id ?? null) };
+  }
+  function migrate(value) {
+    if (!value || value.version !== 1 || !Array.isArray(value.projects)) throw new Error("Ancienne sauvegarde invalide.");
+    const projects = value.projects.map((old) => {
+      if (!old || !integer(old.frequency, 1) || !integer(old.totalRows)) throw new Error("Ancien compteur invalide.");
+      return { id: old.id, name: old.name, totalRows: old.totalRows, counters: [{ id: id(), name: "Répétitions", frequency: old.frequency, currentRows: old.totalRows % old.frequency, completedSeries: Math.floor(old.totalRows / old.frequency), goal: null, status: "active", notice: false }], history: [] };
+    });
+    return validateState({ version: 2, projects, activeId: value.activeId });
+  }
+  // La clé v1 n'est jamais écrite ni supprimée : elle reste une sauvegarde intacte.
+  function load(storage) {
+    const current = storage.getItem("mon-tricot.v2");
+    if (current !== null) return { state: validateState(JSON.parse(current)), migrated: false };
+    const legacy = storage.getItem("mon-tricot.v1");
+    return legacy !== null ? { state: migrate(JSON.parse(legacy)), migrated: true } : { state: { version: 2, projects: [], activeId: null }, migrated: false };
+  }
+  const BACKUP_MAX_BYTES = 10 * 1024 * 1024;
+  function validateBackupData(value) {
+    if (!value || !Array.isArray(value.projects)) throw new Error("Le fichier ne contient pas une sauvegarde Mon Tricot.");
+    const validSelection = value.projects.length === 0 ? value.activeId === null : typeof value.activeId === "string" && value.projects.some((project) => project?.id === value.activeId);
+    if (!validSelection) throw new Error("La sélection de l’ouvrage est invalide.");
+    if (value.version === 1) return migrate(value);
+    return validateState(value);
+  }
+  function parseBackup(text) {
+    if (typeof text !== "string" || new TextEncoder().encode(text).length > BACKUP_MAX_BYTES) throw new Error("Le fichier doit être un JSON de 10 Mo maximum.");
+    let value;
+    try { value = JSON.parse(text); } catch { throw new Error("Ce fichier n’est pas un JSON valide."); }
+    if (value?.format !== undefined) {
+      if (value.format !== "mon-tricot" || value.backupVersion !== 1 || typeof value.exportedAt !== "string" || !Number.isFinite(Date.parse(value.exportedAt))) throw new Error("Format de sauvegarde inconnu.");
+      value = value.data;
+    }
+    return validateBackupData(value);
+  }
+  function exportBackup(value) {
+    const data = validateBackupData(value);
+    const text = JSON.stringify({ format: "mon-tricot", backupVersion: 1, exportedAt: new Date().toISOString(), data }, null, 2);
+    if (new TextEncoder().encode(text).length > BACKUP_MAX_BYTES) throw new Error("La sauvegarde dépasse la limite de 10 Mo.");
+    return text;
+  }
+  function restoreBackup(storage, candidate) {
+    const validated = validateBackupData(candidate);
+    storage.setItem("mon-tricot.v2", JSON.stringify(validated));
+    return validated;
+  }
+  return { MAX, HISTORY_LIMIT, createProject, createCounter, editCounter, toggleCounter, resetCounter, deleteCounter, addRow, undoRow, resetProject, validateState, migrate, load, BACKUP_MAX_BYTES, parseBackup, exportBackup, restoreBackup };
+})();
+
+if (typeof module !== "undefined" && module.exports) module.exports = MonTricot;
+
+if (typeof document !== "undefined") (() => {
+  const M = MonTricot;
+  const $ = (id) => document.getElementById(id);
+  let state = { version: 2, projects: [], activeId: null };
+  let storageWarning = "";
+  let saveBlocked = false;
+  let editingProject = false;
+  let editingCounterId = null;
+  const activeProject = () => state.projects.find((project) => project.id === state.activeId);
+
+  function load() {
+    try {
+      const loaded = M.load(localStorage);
+      state = loaded.state;
+      if (loaded.migrated) save();
+    } catch {
+      saveBlocked = true;
+      storageWarning = "Sauvegarde inaccessible ou invalide : elle est conservée sans modification. Les changements de cette session ne seront pas enregistrés. Vérifiez l’accès au stockage avant de recharger.";
+    }
+  }
+  function save() {
+    if (saveBlocked) return false;
+    try {
+      localStorage.setItem("mon-tricot.v2", JSON.stringify(state));
+      storageWarning = "";
+      return true;
+    } catch {
+      storageWarning = "Enregistrement impossible. Gardez cette page ouverte : les changements restent seulement en mémoire.";
+      return false;
+    }
+  }
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function button(text, className, action, label) {
+    const node = element("button", className, text);
+    node.type = "button";
+    if (label) node.setAttribute("aria-label", label);
+    node.addEventListener("click", action);
+    return node;
+  }
+  function commit(action, message = "") {
+    try { const result = action(); save(); render(typeof message === "function" ? message(result) : message); }
+    catch (error) { render(error.message); }
+  }
+  function counterCard(item) {
+    const card = element("article", `subcounter-card${item.notice ? " celebrate" : ""}`);
+    card.dataset.counterId = item.id;
+    card.setAttribute("aria-label", item.name);
+    const heading = element("div", "section-heading");
+    const title = element("h3", "", item.name);
+    heading.append(title, button("Réglages", "text-button", () => openCounter(item), `Réglages de ${item.name}`));
+    const status = { active: "Actif", paused: "En pause", finished: "Terminé" }[item.status];
+    const badge = element("span", `status-badge ${item.status}`, status);
+    const numbers = element("div", "subcounter-numbers");
+    const rows = element("p", "subcounter-rows");
+    rows.append(element("strong", "current-rows", item.currentRows), document.createTextNode(` / ${item.frequency} rangs`));
+    const plural = (item.goal ?? item.completedSeries) > 1 ? "s" : "";
+    const series = element("p", "series-count", `${item.completedSeries}${item.goal === null ? "" : ` / ${item.goal}`} série${plural} terminée${plural}`);
+    numbers.append(rows, series);
+    const progress = element("div", "progress");
+    progress.setAttribute("role", "progressbar");
+    progress.setAttribute("aria-label", `Série de ${item.name}`);
+    progress.setAttribute("aria-valuemin", "0");
+    progress.setAttribute("aria-valuemax", String(item.frequency));
+    progress.setAttribute("aria-valuenow", String(item.currentRows));
+    const fill = element("div", "progress-fill");
+    fill.style.width = `${item.currentRows / item.frequency * 100}%`;
+    progress.append(fill);
+    card.append(heading, badge, numbers, progress);
+    if (item.notice) card.append(element("p", "counter-notice", `Série ${item.completedSeries} terminée${item.status === "finished" ? " · objectif atteint" : ""}. ${item.name} : action à effectuer selon votre patron. Le geste n’est pas confirmé par le compteur.`));
+    const toggle = button(item.status === "active" ? "Mettre en pause" : "Reprendre", "pause-button", () => commit(() => M.toggleCounter(activeProject(), item.id)), `${item.status === "active" ? "Mettre en pause" : "Reprendre"} ${item.name}`);
+    if (item.status === "finished" && item.goal !== null && item.completedSeries === item.goal) {
+      card.append(element("p", "field-help goal-help", "Objectif atteint. Modifiez l’objectif dans les réglages pour reprendre."));
+    } else card.append(toggle);
+    return card;
+  }
+  function render(message = "") {
+    const project = activeProject();
+    $("project-select").replaceChildren(...state.projects.map((item) => {
+      const option = element("option", "", item.name);
+      option.value = item.id;
+      return option;
+    }));
+    $("project-select").hidden = !project;
+    $("project-select").value = state.activeId ?? "";
+    $("empty-state").hidden = Boolean(project);
+    $("project-panel").hidden = !project;
+    $("save-status").textContent = storageWarning || "Sauvegarde automatique · sur cet appareil";
+    $("save-status").parentElement.classList.toggle("warning", Boolean(storageWarning));
+    $("milestone").textContent = message;
+    if (!project) return;
+    $("project-name").textContent = project.name;
+    $("total-rows").textContent = project.totalRows;
+    $("undo-row").disabled = project.history.length === 0;
+    $("undo-help").textContent = project.history.length ? `${project.history.length} ajout${project.history.length > 1 ? "s" : ""} annulable${project.history.length > 1 ? "s" : ""} · 100 derniers au maximum` : "L’annulation sera disponible après le prochain ajout de rang.";
+    $("add-row").disabled = project.totalRows === M.MAX;
+    $("subcounters").replaceChildren(...project.counters.map(counterCard));
+    $("no-counters").hidden = project.counters.length > 0;
+  }
+  function openProject(edit) {
+    editingProject = edit;
+    $("reset-project").hidden = !edit;
+    $("project-form").reset();
+    $("project-error").textContent = "";
+    $("dialog-title").textContent = edit ? "Modifier l’ouvrage" : "Un nouvel ouvrage";
+    $("submit-project").textContent = edit ? "Enregistrer" : "Créer l’ouvrage";
+    $("name-input").value = edit ? activeProject().name : "";
+    $("project-dialog").showModal();
+    $("name-input").focus();
+  }
+  function openCounter(item = null) {
+    editingCounterId = item?.id ?? null;
+    $("counter-form").reset();
+    $("counter-error").textContent = "";
+    $("counter-dialog-title").textContent = item ? "Régler le sous-compteur" : "Un sous-compteur";
+    $("counter-name").value = item?.name ?? "Augmentations";
+    $("frequency-input").value = item?.frequency ?? 8;
+    $("goal-input").value = item?.goal ?? "";
+    $("rows-input").value = item?.currentRows ?? 0;
+    $("series-input").value = item?.completedSeries ?? 0;
+    $("status-input").value = item?.status ?? "active";
+    $("corrections").hidden = !item;
+    $("corrections").open = false;
+    $("counter-danger").hidden = !item;
+    $("submit-counter").textContent = item ? "Enregistrer" : "Ajouter le sous-compteur";
+    $("counter-dialog").showModal();
+    $("counter-name").focus();
+  }
+  const readNumber = (field) => {
+    const input = $(field);
+    const value = input.valueAsNumber;
+    if (!input.value.trim() || !Number.isSafeInteger(value)) throw new Error("Saisissez des nombres entiers valides, sans décimales.");
+    return value;
+  };
+  function closeCounter() { $("counter-dialog").close(); $("add-counter").focus(); }
+  $("new-project").addEventListener("click", () => openProject(false));
+  $("first-project").addEventListener("click", () => openProject(false));
+  $("edit-project").addEventListener("click", () => openProject(true));
+  $("close-dialog").addEventListener("click", () => $("project-dialog").close());
+  $("close-counter").addEventListener("click", closeCounter);
+  $("add-counter").addEventListener("click", () => openCounter());
+  $("project-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    try {
+      const candidate = M.createProject($("name-input").value);
+      if (editingProject) activeProject().name = candidate.name;
+      else { state.projects.push(candidate); state.activeId = candidate.id; }
+      save(); render(); $("project-dialog").close(); $("add-row").focus();
+    } catch (error) { $("project-error").textContent = error.message; }
+  });
+  $("counter-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    try {
+      const values = { name: $("counter-name").value, frequency: readNumber("frequency-input"), goal: $("goal-input").value === "" && !$("goal-input").validity.badInput ? null : readNumber("goal-input") };
+      if (editingCounterId) {
+        Object.assign(values, { currentRows: readNumber("rows-input"), completedSeries: readNumber("series-input"), status: $("status-input").value });
+        M.editCounter(activeProject(), editingCounterId, values);
+      } else M.createCounter(activeProject(), values);
+      save(); render("Sous-compteur enregistré. L’historique d’annulation de cet ouvrage repart de zéro."); closeCounter();
+    } catch (error) {
+      $("counter-error").textContent = error.message;
+      if (editingCounterId) $("corrections").open = true;
+    }
+  });
+  $("project-select").addEventListener("change", (event) => { state.activeId = event.target.value; save(); render(); });
+  $("add-row").addEventListener("click", () => commit(() => M.addRow(activeProject()), (notices) =>
+    notices.map((item) => `${item.name} : série ${item.completedSeries} terminée${item.status === "finished" ? ", objectif atteint" : ""}. Action à effectuer selon votre patron ; geste non confirmé.`).join(" ")
+  ));
+  $("undo-row").addEventListener("click", () => commit(() => M.undoRow(activeProject()), "Dernier ajout annulé : tous les compteurs ont retrouvé leur état précédent."));
+  $("reset-counter").addEventListener("click", () => {
+    if (!window.confirm("Réinitialiser ce sous-compteur et le réactiver ? Le total de l’ouvrage sera conservé. L’historique d’annulation sera effacé.")) return;
+    commit(() => M.resetCounter(activeProject(), editingCounterId), "Sous-compteur réinitialisé."); closeCounter();
+  });
+  $("delete-counter").addEventListener("click", () => {
+    if (!window.confirm("Supprimer ce sous-compteur ? Le total de l’ouvrage sera conservé. Cette action est définitive et efface l’historique d’annulation.")) return;
+    commit(() => M.deleteCounter(activeProject(), editingCounterId), "Sous-compteur supprimé."); closeCounter();
+  });
+  $("reset-project").addEventListener("click", () => {
+    if (!window.confirm(`Remettre tous les compteurs de « ${activeProject().name} » à zéro et réactiver ses sous-compteurs ? Les réglages sont conservés. Cette action est définitive.`)) return;
+    commit(() => M.resetProject(activeProject()), "Ouvrage réinitialisé."); $("project-dialog").close();
+  });
+  // Un autre onglet ne doit pas laisser cet écran travailler sur un ancien historique.
+  window.addEventListener("storage", (event) => {
+    if (event.key !== "mon-tricot.v2" && event.key !== null) return;
+    saveBlocked = false;
+    storageWarning = "";
+    $("counter-dialog").close(); $("project-dialog").close();
+    state = { version: 2, projects: [], activeId: null };
+    document.dispatchEvent(new Event("mon-tricot-data-changed"));
+    load(); render("Les données ont changé dans un autre onglet. L’affichage a été actualisé.");
+  });
+  load(); render();
+  MonTricotPWA.init({
+    model: M,
+    getState: () => state,
+    replaceState(candidate) {
+      state = candidate;
+      saveBlocked = false;
+      storageWarning = "";
+      $("counter-dialog").close(); $("project-dialog").close();
+      render("Sauvegarde importée.");
+    },
+    flush: save
+  });
+})();

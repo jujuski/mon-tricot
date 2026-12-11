@@ -1,0 +1,7 @@
+.DS_Store
+.env
+.env.*
+node_modules/
+_site/
+*.log
+mon-tricot-*.json
