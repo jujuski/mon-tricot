@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Mon Tricot — pelote de laine et deux aiguilles</title>
+  <rect width="512" height="512" fill="#faf8f3"/>
+  <g stroke="#426454" stroke-width="13" stroke-linecap="round">
+    <path d="M172 120L314 355M340 120L198 355"/>
+  </g>
+  <g fill="#426454"><circle cx="172" cy="118" r="13"/><circle cx="340" cy="118" r="13"/><circle cx="256" cy="296" r="112"/></g>
+  <clipPath id="ball"><circle cx="256" cy="296" r="106"/></clipPath>
+  <g clip-path="url(#ball)" fill="none" stroke="#faf8f3" stroke-width="10" stroke-linecap="round">
+    <path d="M133 262C209 212 307 252 369 338M137 234C229 194 327 250 376 306M137 292C209 247 276 290 332 391M153 329C210 297 249 325 274 411"/>
+    <path d="M233 176C227 216 199 250 165 274M275 178C264 215 247 242 230 256M315 186C300 222 282 250 274 274"/>
+  </g>
+</svg>
