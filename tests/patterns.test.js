@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const M=require('../app.js');
 const D=require('../documents.js');
-const state=(...projects)=>({version:4,projects,activeId:projects[0]?.id??null});
+const state=(...projects)=>({version:5,projects,activeId:projects[0]?.id??null});
 const file=(id='doc-1')=>({id,name:'Patron.pdf',type:'application/pdf',size:1024});
 const sample=(name,bytes,type='text/plain')=>new File([new Uint8Array(bytes)],name,{type});
 

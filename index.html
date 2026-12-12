@@ -51,26 +51,34 @@
           <span id="timer-state" class="sr-only"></span>
         </div>
         <div class="project-tabs" role="tablist" aria-label="Vue de l’ouvrage">
-          <button id="tab-counters" type="button" role="tab" aria-selected="true" aria-controls="counter-view" tabindex="0">Compteurs</button>
-          <button id="tab-pattern" type="button" role="tab" aria-selected="false" aria-controls="pattern-view" tabindex="-1">Patron</button>
+          <button id="tab-counters" type="button" role="tab" aria-selected="true" aria-controls="counter-view" tabindex="0">Tricoter</button>
+          <button id="tab-pattern" type="button" role="tab" aria-selected="false" aria-controls="pattern-view" tabindex="-1">Préparer le patron</button>
         </div>
         <section id="counter-view" role="tabpanel" aria-labelledby="tab-counters">
-        <div class="counter-card main-counter">
-          <p class="eyebrow">COMPTEUR PRINCIPAL</p>
-          <p class="counter" id="total-rows">0</p>
-          <p class="counter-caption">rangs tricotés au total</p>
-        </div>
+        <div class="counter-card main-counter"><span class="main-counter-icon" aria-hidden="true">⌁</span><p class="counter" id="total-rows">0</p><p class="counter-caption">rangs tricotés</p></div>
         <div class="row-controls">
-          <button id="add-row" class="primary-button add-row" type="button"><span aria-hidden="true">＋</span>1 rang</button>
-          <button id="undo-row" class="secondary-button" type="button">↶ Annuler un rang</button>
-          <p id="undo-help" class="undo-help"></p>
+          <div class="row-controls-head"><strong id="quick-total">0 rang</strong><span id="quick-next"></span></div>
+          <div class="row-controls-actions"><button id="add-row" class="primary-button add-row" type="button"><span aria-hidden="true">＋</span>1 rang</button><button id="undo-row" class="secondary-button undo-button" type="button" aria-label="Annuler un rang" title="Annuler un rang">↶</button></div>
+          <p id="undo-help" class="sr-only"></p>
         </div>
         <p id="milestone" class="milestone" role="status" aria-live="polite" aria-atomic="true"></p>
         <div class="yarn-summary"><p><strong id="yarn-used">0</strong> pelotes utilisées</p><button id="edit-yarn" class="text-button" type="button" aria-label="Modifier le nombre de pelotes">Modifier</button></div>
-        <div class="subcounters-heading"><h2>Mes sous-compteurs</h2><p>Chacun suit son propre rythme.</p></div>
+        <div class="subcounters-heading"><h2>Mes répétitions</h2></div>
         <div id="subcounters"></div>
-        <p id="no-counters" class="field-help">Ajoutez une répétition, un motif ou une action à suivre. Chaque nouveau sous-compteur démarre à zéro.</p>
+        <p id="no-counters" class="field-help">Augmentations, torsades, motifs…</p>
         <button id="add-counter" class="secondary-button" type="button">＋ Ajouter un sous-compteur</button>
+        <section id="pattern-reader" class="pattern-reader" aria-labelledby="reader-title">
+          <div class="section-heading"><h2 id="reader-title">Mon patron</h2><button id="edit-inline-pattern" class="text-button" type="button" aria-label="Ajouter ou modifier le patron">✎ Modifier</button></div>
+          <label class="sr-only" for="reader-source">Document à afficher</label><select id="reader-source"></select>
+          <p id="reader-empty" class="reader-empty">Ajoutez votre patron ici, et gardez vos rangs sous les yeux.</p>
+          <div id="reader-notes" class="reader-notes" hidden><p id="reader-step-label" class="eyebrow"></p><p id="reader-instruction"></p><div class="reader-step-nav"><button id="previous-step" class="reader-arrow" type="button" aria-label="Étape précédente">←</button><div id="step-progress" class="progress" role="progressbar" aria-label="Repère dans les notes"><div id="step-progress-fill" class="progress-fill"></div></div><button id="next-step" class="reader-arrow" type="button" aria-label="Étape suivante">→</button></div></div>
+          <div id="reader-file" class="reader-file" hidden><div id="reader-image-wrap" class="reader-image-wrap" hidden><img id="reader-image" alt=""><div id="reader-marker" class="reader-marker" hidden aria-hidden="true"></div></div><iframe id="reader-pdf" title="Patron PDF dans la page" hidden></iframe></div>
+          <div id="reader-page-controls" class="reader-page-controls" hidden><button id="previous-page" class="reader-arrow" type="button" aria-label="Page précédente du PDF">←</button><label for="reader-page">Page <input id="reader-page" type="number" min="1" max="9999" step="1" inputmode="numeric"></label><button id="next-page" class="reader-arrow" type="button" aria-label="Page suivante du PDF">→</button></div>
+          <div id="reader-marker-controls" hidden><label class="toggle-label" for="show-reading-marker"><span>Ligne de repère</span><input id="show-reading-marker" type="checkbox"></label><label class="sr-only" for="reading-marker">Position de la ligne de repère sur l’image</label><input id="reading-marker" type="range" min="0" max="100" step="1"></div>
+          <label class="reading-note-label" for="reading-note">📍 Où j’en suis</label><input id="reading-note" maxlength="300" placeholder="Ex. : manche droite, étape 3" autocomplete="off">
+          <p id="reader-status" class="form-error" role="status" aria-live="polite"></p>
+          <details id="reader-fallback" hidden><summary>Problème d’affichage du document ?</summary><p class="field-help">L’affichage PDF dépend du lecteur de votre navigateur. Vous pouvez aussi ajouter des images des pages pour les suivre ici.</p><a id="reader-open-file" target="_blank" rel="noopener noreferrer" class="document-link">Ouvrir le document dans le lecteur ↗</a></details>
+        </section>
         </section>
         <section id="pattern-view" role="tabpanel" aria-labelledby="tab-pattern" hidden>
           <div class="pattern-intro"><p class="eyebrow">TOUT SOUS LA MAIN</p><h2>Votre patron, à vos côtés.</h2><p>Gardez les explications et vos petits repères au même endroit.</p></div>
@@ -100,6 +108,10 @@
       <footer><span class="local-dot" aria-hidden="true"></span><span id="save-status" role="status">Vos ouvrages restent sur cet appareil.</span></footer>
     </main>
 
+    <dialog id="celebration-dialog" class="celebration-dialog" aria-labelledby="celebration-title" aria-describedby="celebration-instruction">
+      <div id="confetti" class="confetti" aria-hidden="true"></div>
+      <div class="celebration-card"><span class="celebration-symbol" aria-hidden="true">✦</span><p class="eyebrow">BRAVO, OBJECTIF ATTEINT !</p><h2 id="celebration-title">Série complète !</h2><div id="celebration-actions"></div><p id="celebration-instruction">Réalisez le geste prévu par votre patron, puis touchez l’écran pour le confirmer.</p><button id="confirm-series" type="button" class="primary-button">✓ C’est fait</button><p class="celebration-tap">Toucher n’importe où confirme le geste</p></div>
+    </dialog>
     <dialog id="project-dialog" aria-labelledby="dialog-title">
       <form id="project-form" novalidate>
         <div class="dialog-heading"><h2 id="dialog-title">Un nouvel ouvrage</h2><button id="close-dialog" class="close-button" type="button" aria-label="Fermer">×</button></div>
@@ -126,9 +138,9 @@
         <label for="frequency-input">Nombre de rangs par série</label>
         <input id="frequency-input" type="number" min="1" max="9007199254740991" step="1" value="8" required inputmode="numeric" aria-describedby="frequency-help">
         <p id="frequency-help" class="field-help">Les séries déjà terminées sont conservées. Si la nouvelle fréquence est trop petite, corrigez explicitement les rangs en cours ci-dessous.</p>
-        <label for="goal-input">Objectif de séries <span class="optional">(facultatif)</span></label>
+        <label for="goal-input">Répétitions à réaliser <span class="optional">(facultatif)</span></label>
         <input id="goal-input" type="number" min="1" max="9007199254740991" step="1" inputmode="numeric" placeholder="Sans limite">
-        <p class="field-help">À l’objectif, le sous-compteur s’arrête. Une série terminée est un rappel : elle ne confirme pas que le geste a été réalisé.</p>
+        <p class="field-help">Les confettis apparaissent uniquement une fois toutes ces répétitions terminées. Sans objectif : rappels discrets, sans confettis. Le geste reste à réaliser selon le patron.</p>
         <details id="corrections" hidden>
           <summary>Corriger les compteurs et l’état</summary>
           <label for="rows-input">Rangs dans la série actuelle</label>

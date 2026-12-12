@@ -1,6 +1,6 @@
 # Vérifications de Mon Tricot
 
-Cette version a été vérifiée localement, sans déploiement.
+Les essais ci-dessous ont été réalisés localement avant publication.
 
 ## Tests automatisés
 
@@ -8,9 +8,9 @@ Cette version a été vérifiée localement, sans déploiement.
 node --test tests/*.test.js
 ```
 
-71 tests réussis, dont les 21 scénarios de compteurs initiaux : fréquences 8/6/20,
+86 tests réussis, dont les 21 scénarios de compteurs initiaux : fréquences 8/6/20,
 passages 7/8/9 et 15/16/17, pauses, objectifs, corrections, annulations exactes,
-migrations et valeurs invalides. Les fixtures utilisent le schéma 4.
+migrations et valeurs invalides. Les fixtures utilisent le schéma 5.
 Les tests de transfert JSON ont été remplacés par des contrôles de sauvegarde
 locale et d’absence des anciennes fonctions et commandes d’import/export.
 Les tests du temps, des pelotes et de suppression restent réussis.
@@ -107,3 +107,53 @@ rechargement avec ces mêmes 8 secondes, réouverture et pause manuelle respect�
 Aucune erreur JavaScript observée. Le chrono est désormais placé sous le nom de
 l’ouvrage en petit ; la grande carte de temps a été supprimée.
 Les essais de fermeture complète et d’arrière-plan sur iPhone restent à réaliser.
+
+## Patron intégré, jauges et confirmations
+
+Les 13 tests de `tests/knitting-view.test.js` couvrent : appuis à 0/100/999/1000 ms,
+réentrance et erreur sans verrou bloqué, trois séries simultanées, confirmation
+explicite sans toucher à l’historique, confirmation retrouvée au rechargement,
+annulation puis nouvelle fin de série, annulations successives, pause et objectif,
+limite de 100 confirmations, réinitialisation, repères persistés et valeurs invalides,
+changement des notes/document courant et migration v4 vers v5 non destructive.
+Les 71 tests antérieurs restent réussis, avec leurs fixtures actualisées.
+
+Essais dans l’origine locale isolée `http://127.0.0.1:8004/` :
+
+- Double clic sur « +1 » : exactement un rang ajouté, bouton bloqué temporairement.
+- Fin d’augmentation de fréquence 2 : 48 confettis animés en boucle, nom et série
+  affichés, validation explicite. Rechargement puis réouverture avant validation :
+  la célébration réapparaît. Après validation, annulation exacte vers le rang précédent.
+- Jauge du sous-compteur à 1/2 : valeur accessible 1, fréquence 2 et arc rempli à 50 %.
+  Aucun objectif ni jauge globale ajouté au compteur principal.
+- Notes dans la page avec repère 2/3, avance et recul indépendants des rangs.
+- Ajout réel d’une image via le sélecteur : image décodée dans la page, ligne de
+  repère activée et déplacée à 36 %, puis repère retrouvé après changement de document.
+- Ajout réel d’un PDF fictif de deux pages, préparé et rendu visuellement avec les
+  outils PDF locaux. L’iframe reçoit bien l’URL Blob et le paramètre de page 2 ;
+  le repère et « Où j’en suis » sont conservés au rechargement. Le rendu PDF natif
+  reste blanc dans le navigateur intégré : sa lecture visuelle n’est pas validée.
+- Note « Où j’en suis » enregistrée pendant la saisie, conservée après annulation
+  d’un rang et après rechargement.
+- À 320 et 390 pixels : largeur du document égale à la fenêtre. Total et bouton
+  principal restent en bas pendant la consultation du patron. Aucune erreur JavaScript.
+
+Le contrôle automatisé du navigateur a été interrompu pendant le transfert du PDF ;
+le sélecteur a été repris ensuite sans modifier les ouvrages de l’application publiée.
+Les vérifications iPhone restent requises : rendu PDF/page/zoom, gestes tactiles,
+repère sur image, VoiceOver, célébration avec « Réduire les animations », réouverture
+hors connexion et conservation des documents lors d’une mise à jour.
+Le mode sans animations remplace la pluie de confettis par des éléments statiques.
+Les vérifications décrites dans cette section précèdent la publication.
+
+## Correction : confettis à la fin de l’objectif complet
+
+Les rappels de fréquence restent discrets. Les confettis apparaissent uniquement
+lorsque le sous-compteur atteint toutes ses répétitions prévues, jamais après
+chaque augmentation ou diminution. Sans objectif défini, aucun confetti.
+Deux tests supplémentaires vérifient 5 augmentations tous les 8 rangs (aucun
+confetti à 8/16/24/32, célébration à 40) et les répétitions sans objectif.
+Les scénarios de confirmation/rechargement/annulation ont été adaptés à un objectif
+complet ; 86 tests passent. Les essais navigateur décrits plus haut précèdent cette
+correction de déclenchement. Le patron est placé sous tous les compteurs ;
+l’ordre du document HTML a été vérifié avant publication.

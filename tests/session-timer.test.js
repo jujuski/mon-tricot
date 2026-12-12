@@ -2,7 +2,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const M=require('../app.js');
-const setup=()=>{const a=M.createProject('Pull'),b=M.createProject('Bonnet');return {a,b,s:{version:4,projects:[a,b],activeId:a.id}};};
+const setup=()=>{const a=M.createProject('Pull'),b=M.createProject('Bonnet');return {a,b,s:{version:5,projects:[a,b],activeId:a.id}};};
 
 test('ouvrir un ouvrage démarre son chrono, quitter arrête et rouvrir cumule',()=>{
  const {a,s}=setup();

@@ -14,7 +14,7 @@ const makeState = () => {
   const p = M.createProject("Pull sauge");
   M.createCounter(p, { name: "Torsades", frequency: 6, goal: 3 });
   for (let i = 0; i < 7; i++) M.addRow(p);
-  return { version: 4, projects: [p], activeId: p.id };
+  return { version: 5, projects: [p], activeId: p.id };
 };
 
 test("manifeste : identité, français, standalone, portrait, couleurs et icônes", () => {

@@ -3,7 +3,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const M = require("../app.js");
 const clone = (value) => JSON.parse(JSON.stringify(value));
-const state = (...projects) => ({version:4,projects,activeId:projects[0]?.id ?? null});
+const state = (...projects) => ({version:5,projects,activeId:projects[0]?.id ?? null});
 const project = () => M.createProject("Pull sauge");
 
 test("anciens ouvrages v2 : temps et pelotes à zéro, rangs et historique conservés", () => {
@@ -12,7 +12,7 @@ test("anciens ouvrages v2 : temps et pelotes à zéro, rangs et historique conse
   delete p.elapsedMs; delete p.timerStartedAt; delete p.yarnBalls;
   const raw={version:2,projects:[p],activeId:p.id};
   const loaded=M.load({getItem:key=>key==="mon-tricot.v2" ? JSON.stringify(raw) : null});
-  assert.equal(loaded.migrated,true); assert.equal(loaded.state.version,4);
+  assert.equal(loaded.migrated,true); assert.equal(loaded.state.version,5);
   const restored=loaded.state.projects[0];
   assert.equal(restored.elapsedMs,0); assert.equal(restored.timerStartedAt,null); assert.equal(restored.yarnBalls,0);
   assert.equal(restored.totalRows,9); assert.equal(restored.history.length,9);
@@ -53,7 +53,7 @@ test("le chronomètre continue après fermeture/rechargement", () => {
   const p=project(); const s=state(p); M.startTimer(s,p.id,1000);
   M.updateProject(p,{name:p.name,yarnBalls:2.5});
   const loaded=M.load({getItem:key=>key==="mon-tricot.v2" ? JSON.stringify(s) : null}).state;
-  assert.equal(loaded.version,4);
+  assert.equal(loaded.version,5);
   assert.equal(M.elapsedTime(loaded.projects[0],11000),10000);
   assert.equal(loaded.projects[0].yarnBalls,2.5);
 });
@@ -114,7 +114,7 @@ test("suppression inactive, dernière sélection et état vide", () => {
   const a=project(),b=project(),c=project(); const s=state(a,b,c); s.activeId=c.id;
   M.deleteProject(s,b.id); assert.equal(s.activeId,c.id);
   M.deleteProject(s,c.id); assert.equal(s.activeId,a.id);
-  M.deleteProject(s,a.id); assert.deepEqual(s,{version:4,projects:[],activeId:null});
+  M.deleteProject(s,a.id); assert.deepEqual(s,{version:5,projects:[],activeId:null});
   const before=clone(s); assert.throws(()=>M.deleteProject(s,"absent")); assert.deepEqual(s,before);
 });
 

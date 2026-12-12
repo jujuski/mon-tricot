@@ -23,7 +23,8 @@ Ne pas effacer les données du site pour actualiser l’application.
 L’application s’ouvre sur les cartes des ouvrages. Elles affichent le nom, les
 rangs, les pelotes, le temps et la présence d’un patron. Toucher une carte ouvre
 l’ouvrage. « Mes ouvrages » revient à l’accueil. « Nouveau » crée un ouvrage.
-Les deux onglets de l’ouvrage séparent « Compteurs » et « Patron ».
+L’onglet « Tricoter » réunit le patron et les compteurs ; « Préparer le patron »
+sert à ajouter et modifier les fichiers et explications.
 Le nouveau graphisme conserve le vert sauge, le beige et le blanc ; les commandes
 respectent les safe areas et les zones tactiles du téléphone.
 
@@ -37,11 +38,20 @@ L’objectif facultatif porte sur le nombre total de séries terminées.
 
 Le bouton « +1 rang », fixé en bas de l’onglet Compteurs, avance le total principal
 et les sous-compteurs actifs. Ceux en pause ou terminés ne progressent pas.
-Une fin de série ramène ses rangs en cours à zéro et rappelle l’action à effectuer
-selon le patron. Ce rappel ne confirme jamais un geste physique. Un objectif atteint
+Un délai minimum d’une seconde empêche les doubles appuis, y compris au clavier.
+La validation des confettis attend également une seconde pour ne pas prendre un
+double appui pour une confirmation de geste.
+Une répétition terminée remet ses rangs en cours à zéro et affiche un rappel discret.
+Les confettis sont réservés à l’objectif complet du sous-compteur : par exemple,
+5 augmentations tous les 8 rangs donnent des confettis au rang 40 seulement.
+Sans objectif de répétitions, aucun confetti n’est déclenché.
+Les actions concernées sont affichées ; toucher l’écran confirme explicitement
+que le geste a été effectué. Rien n’est confirmé automatiquement. Un objectif atteint
 arrête uniquement le sous-compteur concerné. Pause et reprise disposent de boutons
 larges et contrastés, hauts d’au moins 52 pixels.
 
+Chaque sous-compteur a sa jauge circulaire : elle se remplit selon sa fréquence,
+puis repart à zéro à la fin de la série. Le total général reste un simple nombre.
 Les réglages permettent de modifier le nom, la fréquence et l’objectif, ainsi que
 les rangs en cours, les séries terminées et l’état. Le total principal reste
 indépendant. Changer la fréquence conserve les séries et les rangs saisis ; des
@@ -54,36 +64,60 @@ les pauses et objectifs. Les 100 derniers ajouts sont conservés par ouvrage et
 restent annulables après rechargement. Ajouter, régler, corriger, réinitialiser,
 supprimer ou mettre en pause un sous-compteur efface cet historique pour prévenir
 une restauration incohérente. Les prochains ajouts seront de nouveau annulables.
-Les notes, documents, pelotes et le chronomètre sont indépendants de cet historique.
+Les notes, documents, repères, pelotes et le chronomètre sont indépendants de cet
+historique. Confirmer une série conserve la possibilité d’annuler le rang.
+Une confirmation est liée au rang : annuler puis retricoter la frontière permet
+une nouvelle confirmation. Les confirmations sont conservées sur les 100 derniers ajouts.
 
 ## Patron par ouvrage
 
-L’onglet Patron permet d’enregistrer un titre, un lien HTTP/HTTPS et des notes ou
-explications. Appuyer sur « Enregistrer le patron » pour conserver les champs.
-Une confirmation protège les changements non enregistrés lorsqu’on quitte l’onglet.
-Le lien nécessite Internet ; les notes et fichiers enregistrés sont locaux.
+Le patron apparaît sous le compteur général et tous les sous-compteurs, dans
+« Tricoter », avec le total et les commandes
+fixés en bas. Le sélecteur passe d’un document aux explications, sans changer d’onglet.
+« Préparer le patron » permet d’enregistrer un titre, un lien HTTP/HTTPS, des notes
+et des fichiers. Les champs du formulaire ont un bouton d’enregistrement ; les
+repères de lecture sont, eux, sauvegardés automatiquement.
 
-Ajouter un PDF ou une image PNG/JPG/WebP depuis ses fichiers : 15 Mo par fichier,
-10 documents par ouvrage. Le format est contrôlé à partir de sa signature, et
-les métadonnées sont validées avant enregistrement. Les fichiers sont stockés en
-IndexedDB, sans envoi à un serveur. Ils sont indépendants du cache de l’application.
-Les images se consultent dans l’application ; les PDF s’ouvrent dans le lecteur du
-navigateur. Chaque document peut être téléchargé ou retiré après confirmation.
-En cas de stockage de fichiers indisponible, les compteurs et notes restent utilisables.
+Trois types de repères restent indépendants des rangs :
 
-Les documents ne sont pas analysés automatiquement : le patron reste un support
-consultable, sans déduction de l’avancement de l’objet ni interprétation du PDF.
-Le stockage dépend de l’espace disponible et du navigateur. Conserver les fichiers
-originaux : effacer les données du site peut supprimer ouvrages et documents.
+- Une note « Où j’en suis » pour noter la partie de l’ouvrage ou une étape.
+- Dans les explications, un repère avance ou recule d’une ligne non vide à la fois.
+  Chaque ligne est affichée comme une étape, sans interpréter le patron.
+- Sur une image, une ligne de repère se place avec un curseur. Pour le PDF,
+  un numéro de page est conservé et transmis au lecteur natif du navigateur.
+
+Ajouter un PDF ou une image PNG/JPG/WebP : 15 Mo par fichier, 10 documents par
+ouvrage. Le format est contrôlé à partir de sa signature. Les fichiers restent en
+IndexedDB, sans serveur ; leurs métadonnées et repères sont en localStorage.
+Leur conservation est indépendante du cache de l’application.
+
+Les images s’affichent directement dans la page. Les PDF sont intégrés via le
+lecteur natif : le rendu, le zoom et la prise en compte du numéro de page dépendent
+du navigateur. Dans le navigateur intégré utilisé pour les essais, le cadre PDF
+reste blanc ; ce parcours n’est donc pas validé visuellement sur iPhone.
+La rubrique « Problème d’affichage du document ? » propose une ouverture de secours.
+Pour une lecture dans la page sur un navigateur sans lecteur PDF intégré, ajouter
+des images des pages ou les explications dans les notes. Aucune bibliothèque PDF
+externe n’a été ajoutée.
+
+Le patron n’est pas analysé automatiquement. Les étapes et repères ne changent pas
+avec « +1 rang » ou l’annulation ; l’utilisateur indique lui-même où il en est.
+Retirer le document courant réajuste le repère vers un autre document ou les notes,
+sans supprimer les autres repères. Réduire les notes borne le repère à une ligne valide.
+
+Chaque document peut toujours être téléchargé ou retiré après confirmation dans la
+préparation. En cas de stockage de fichiers indisponible, compteurs et notes restent
+utilisables. Conserver les originaux : effacer les données du site peut supprimer
+ouvrages et documents. Le lien web du patron nécessite Internet.
 
 ## Temps, pelotes et suppression
 
 Le chrono est une petite information sous le nom de l’ouvrage, visible dans les
-onglets Compteurs et Patron. Il démarre automatiquement à l’ouverture de l’ouvrage,
+onglets Tricoter et Préparer le patron. Il démarre automatiquement à l’ouverture de l’ouvrage,
 s’arrête au retour à l’accueil et reprend lors d’une nouvelle ouverture.
 L’arrière-plan et la fermeture suspendent le chrono ; revenir dans l’ouvrage visible
 le reprend, sauf pause manuelle. Le petit bouton adjacent permet de mettre en pause
-et reprendre sans quitter l’ouvrage. Changer d’onglet Compteurs/Patron ne l’arrête pas.
+et reprendre sans quitter l’ouvrage. Changer d’onglet ne l’arrête pas.
 
 La durée cumulée est sauvegardée au départ, à l’arrêt et toutes les 10 secondes.
 Les valeurs sauvegardées sont figées pour ne pas compter les heures d’absence après
@@ -100,8 +134,8 @@ et le patron ; le temps a sa propre remise à zéro après confirmation.
 ## Sauvegarde et migration
 
 Les ouvrages, compteurs, notes et métadonnées sont sauvegardés dans localStorage,
-à la même clé `mon-tricot.v2`, avec le schéma version 4. Les anciens formats v1/v2/v3
-migrent sans perte d’avancement. Les champs du patron sont initialisés à vide ;
+à la même clé `mon-tricot.v2`, avec le schéma version 5. Les anciens formats v1/v2/v3/v4
+migrent sans perte d’avancement. Les nouveaux repères et confirmations sont initialisés sans effacer le patron ;
 les anciens temps, pelotes et historiques sont conservés. Une ancienne fenêtre
 qui ne connaît pas ce schéma le refuse au lieu de supprimer les nouveaux champs.
 Fermer les anciennes fenêtres après mise à jour.
@@ -153,7 +187,8 @@ Dessin original dans `icons/icon.svg`. PNG 192/512, maskable 512, Apple Touch Ic
 swift -module-cache-path /tmp/mon-tricot-swift-cache scripts/generate-icons.swift
 ```
 
-La suite comprend 71 tests, dont 7 pour le chrono automatique et 11 pour les patrons et documents.
+La suite comprend 86 tests, dont 15 pour la séance visuelle, les repères, les
+confirmations et la protection des appuis, ainsi que les 71 scénarios précédents.
 Les tests de transfert JSON retiré ont été remplacés par des contrôles de
 persistance locale et d’absence des commandes de transfert.
 Les détails et essais restant à faire sur téléphone figurent dans `TESTS-PWA.md`.
