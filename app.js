@@ -31,7 +31,54 @@ const MonTricot = (() => {
   }
   const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   function createProject(projectName) {
-    return { id: id(), name: name(projectName), totalRows: 0, counters: [], history: [] };
+    return { id: id(), name: name(projectName), totalRows: 0, counters: [], history: [], elapsedMs: 0, timerStartedAt: null, yarnBalls: 0 };
+  }
+  function projectTracking(value) {
+    // Les ouvrages v1/v2 existants acquièrent ces champs sans perdre leurs rangs.
+    const elapsedMs = value.elapsedMs === undefined ? 0 : value.elapsedMs;
+    const timerStartedAt = value.timerStartedAt === undefined ? null : value.timerStartedAt;
+    const yarnBalls = value.yarnBalls === undefined ? 0 : value.yarnBalls;
+    if (!integer(elapsedMs)) throw new Error("Le temps enregistré doit être un nombre entier positif ou nul.");
+    if (timerStartedAt !== null && !integer(timerStartedAt)) throw new Error("Le démarrage du chronomètre est invalide.");
+    if (typeof yarnBalls !== "number" || !Number.isFinite(yarnBalls) || yarnBalls < 0 || yarnBalls > 1000000 || Math.round(yarnBalls * 100) / 100 !== yarnBalls) throw new Error("Indiquez un nombre de pelotes entre 0 et 1 000 000, avec deux décimales au maximum.");
+    return { elapsedMs, timerStartedAt, yarnBalls };
+  }
+  function updateProject(project, values) {
+    const nextName = name(values.name);
+    const tracking = projectTracking({ ...project, yarnBalls: values.yarnBalls });
+    project.name = nextName;
+    Object.assign(project, tracking);
+    // Le temps et les pelotes sont indépendants de l'annulation des rangs.
+  }
+  function elapsedTime(project, now = Date.now()) {
+    if (!integer(now)) throw new Error("L’heure du chronomètre est invalide.");
+    const { elapsedMs, timerStartedAt } = projectTracking(project);
+    return Math.min(MAX, elapsedMs + (timerStartedAt === null ? 0 : Math.max(0, now - timerStartedAt)));
+  }
+  function pauseTimer(project, now = Date.now()) {
+    const elapsedMs = elapsedTime(project, now);
+    project.elapsedMs = elapsedMs;
+    project.timerStartedAt = null;
+  }
+  function startTimer(state, projectId, now = Date.now()) {
+    const project = state.projects.find((item) => item.id === projectId);
+    if (!project) throw new Error("Ouvrage introuvable.");
+    if (!integer(now)) throw new Error("L’heure du chronomètre est invalide.");
+    // Valider avant toute mutation, puis arrêter les autres séances au même instant.
+    for (const item of state.projects) projectTracking(item);
+    for (const item of state.projects) if (item.id !== projectId && item.timerStartedAt !== null) pauseTimer(item, now);
+    if (project.timerStartedAt === null) project.timerStartedAt = now;
+  }
+  function resetTimer(project) { project.elapsedMs = 0; project.timerStartedAt = null; }
+  function formatTime(milliseconds) {
+    const seconds = Math.floor(milliseconds / 1000);
+    return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map((part) => String(part).padStart(2, "0")).join(":");
+  }
+  function deleteProject(state, projectId) {
+    const index = state.projects.findIndex((project) => project.id === projectId);
+    if (index < 0) throw new Error("Ouvrage introuvable.");
+    state.projects.splice(index, 1);
+    if (state.activeId === projectId) state.activeId = state.projects[Math.min(index, state.projects.length - 1)]?.id ?? null;
   }
   function createCounter(project, values) {
     const item = counter({ id: id(), name: values.name, frequency: values.frequency ?? 8, currentRows: 0, completedSeries: 0, goal: values.goal ?? null, status: "active", notice: false });
@@ -107,9 +154,10 @@ const MonTricot = (() => {
     project.history = [];
   }
   function validateState(value) {
-    if (!value || value.version !== 2 || !Array.isArray(value.projects)) throw new Error("Sauvegarde de format inconnu.");
+    if (!value || ![2, 3].includes(value.version) || !Array.isArray(value.projects)) throw new Error("Sauvegarde de format inconnu.");
     const projects = value.projects.map((project) => {
       if (!project || typeof project.id !== "string" || !project.id || !Array.isArray(project.history) || project.history.length > HISTORY_LIMIT) throw new Error("Ouvrage invalide.");
+      if (value.version === 3 && ["elapsedMs", "timerStartedAt", "yarnBalls"].some((key) => project[key] === undefined)) throw new Error("Le suivi de l’ouvrage est incomplet.");
       const current = snapshot(project);
       const history = project.history.map((entry) => {
         if (!entry || typeof entry !== "object") throw new Error("Historique invalide.");
@@ -119,11 +167,12 @@ const MonTricot = (() => {
         if (!equal(nextRow(history[i].before), history[i].after) || (i > 0 && !equal(history[i - 1].after, history[i].before))) throw new Error("Historique incohérent.");
       }
       if (history.length && !equal(history.at(-1).after, current)) throw new Error("Historique incompatible avec les compteurs.");
-      return { id: project.id, name: name(project.name), ...current, history };
+      return { id: project.id, name: name(project.name), ...current, history, ...projectTracking(project) };
     });
+    if (projects.filter((project) => project.timerStartedAt !== null).length > 1) throw new Error("Une sauvegarde ne peut contenir qu’un seul chronomètre en marche.");
     const ids = new Set(projects.map((project) => project.id));
     if (ids.size !== projects.length) throw new Error("Identifiants d’ouvrages dupliqués.");
-    return { version: 2, projects, activeId: ids.has(value.activeId) ? value.activeId : (projects[0]?.id ?? null) };
+    return { version: 3, projects, activeId: ids.has(value.activeId) ? value.activeId : (projects[0]?.id ?? null) };
   }
   function migrate(value) {
     if (!value || value.version !== 1 || !Array.isArray(value.projects)) throw new Error("Ancienne sauvegarde invalide.");
@@ -133,12 +182,16 @@ const MonTricot = (() => {
     });
     return validateState({ version: 2, projects, activeId: value.activeId });
   }
-  // La clé v1 n'est jamais écrite ni supprimée : elle reste une sauvegarde intacte.
+  // La clé v1 reste intacte. Le schéma 3 conserve la clé v2 pour prévenir les
+  // anciennes fenêtres : elles refusent ce format au lieu d’en effacer les nouveaux champs.
   function load(storage) {
     const current = storage.getItem("mon-tricot.v2");
-    if (current !== null) return { state: validateState(JSON.parse(current)), migrated: false };
+    if (current !== null) {
+      const saved = JSON.parse(current);
+      return { state: validateState(saved), migrated: saved.version === 2 };
+    }
     const legacy = storage.getItem("mon-tricot.v1");
-    return legacy !== null ? { state: migrate(JSON.parse(legacy)), migrated: true } : { state: { version: 2, projects: [], activeId: null }, migrated: false };
+    return legacy !== null ? { state: migrate(JSON.parse(legacy)), migrated: true } : { state: { version: 3, projects: [], activeId: null }, migrated: false };
   }
   const BACKUP_MAX_BYTES = 10 * 1024 * 1024;
   function validateBackupData(value) {
@@ -169,7 +222,7 @@ const MonTricot = (() => {
     storage.setItem("mon-tricot.v2", JSON.stringify(validated));
     return validated;
   }
-  return { MAX, HISTORY_LIMIT, createProject, createCounter, editCounter, toggleCounter, resetCounter, deleteCounter, addRow, undoRow, resetProject, validateState, migrate, load, BACKUP_MAX_BYTES, parseBackup, exportBackup, restoreBackup };
+  return { MAX, HISTORY_LIMIT, projectTracking, updateProject, elapsedTime, pauseTimer, startTimer, resetTimer, formatTime, deleteProject, createProject, createCounter, editCounter, toggleCounter, resetCounter, deleteCounter, addRow, undoRow, resetProject, validateState, migrate, load, BACKUP_MAX_BYTES, parseBackup, exportBackup, restoreBackup };
 })();
 
 if (typeof module !== "undefined" && module.exports) module.exports = MonTricot;
@@ -177,7 +230,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = MonTricot;
 if (typeof document !== "undefined") (() => {
   const M = MonTricot;
   const $ = (id) => document.getElementById(id);
-  let state = { version: 2, projects: [], activeId: null };
+  let state = { version: 3, projects: [], activeId: null };
   let storageWarning = "";
   let saveBlocked = false;
   let editingProject = false;
@@ -223,7 +276,7 @@ if (typeof document !== "undefined") (() => {
     catch (error) { render(error.message); }
   }
   function counterCard(item) {
-    const card = element("article", `subcounter-card${item.notice ? " celebrate" : ""}`);
+    const card = element("article", `subcounter-card${item.notice ? " celebrate" : ""}${item.status === "paused" ? " is-paused" : ""}`);
     card.dataset.counterId = item.id;
     card.setAttribute("aria-label", item.name);
     const heading = element("div", "section-heading");
@@ -248,11 +301,30 @@ if (typeof document !== "undefined") (() => {
     progress.append(fill);
     card.append(heading, badge, numbers, progress);
     if (item.notice) card.append(element("p", "counter-notice", `Série ${item.completedSeries} terminée${item.status === "finished" ? " · objectif atteint" : ""}. ${item.name} : action à effectuer selon votre patron. Le geste n’est pas confirmé par le compteur.`));
-    const toggle = button(item.status === "active" ? "Mettre en pause" : "Reprendre", "pause-button", () => commit(() => M.toggleCounter(activeProject(), item.id)), `${item.status === "active" ? "Mettre en pause" : "Reprendre"} ${item.name}`);
+    const toggle = button(item.status === "active" ? "Mettre en pause" : "Reprendre", `pause-button ${item.status === "active" ? "pause-action" : "resume-action"}`, () => {
+      commit(() => M.toggleCounter(activeProject(), item.id));
+      const restored = [...$("subcounters").children].find((node) => node.dataset.counterId === item.id);
+      restored?.querySelector(".pause-button")?.focus({ preventScroll: true });
+    }, `${item.status === "active" ? "Mettre en pause" : "Reprendre"} ${item.name}`);
     if (item.status === "finished" && item.goal !== null && item.completedSeries === item.goal) {
       card.append(element("p", "field-help goal-help", "Objectif atteint. Modifiez l’objectif dans les réglages pour reprendre."));
     } else card.append(toggle);
     return card;
+  }
+  function renderTimer() {
+    const project = activeProject();
+    if (!project) return;
+    const running = project.timerStartedAt !== null;
+    const elapsed = M.elapsedTime(project);
+    $("project-time").textContent = M.formatTime(elapsed);
+    $("project-time").setAttribute("aria-label", `Temps passé : ${Math.floor(elapsed / 3600000)} heures et ${Math.floor(elapsed / 60000) % 60} minutes`);
+    $("timer-toggle").textContent = running ? "Mettre le chrono en pause" : (elapsed > 0 ? "Reprendre le chrono" : "Démarrer le chrono");
+    $("timer-toggle").classList.toggle("pause-action", running);
+    $("timer-toggle").classList.toggle("resume-action", !running);
+    $("timer-state").textContent = running ? "En cours · continue jusqu’à votre mise en pause, même après fermeture." : "En pause · démarrez une séance lorsque vous tricotez.";
+    const other = state.projects.find((item) => item.id !== project.id && item.timerStartedAt !== null);
+    $("other-timer").hidden = !other;
+    $("other-timer").textContent = other ? `Le chrono de « ${other.name} » tourne. Démarrer ici le mettra en pause.` : "";
   }
   function render(message = "") {
     const project = activeProject();
@@ -271,6 +343,8 @@ if (typeof document !== "undefined") (() => {
     if (!project) return;
     $("project-name").textContent = project.name;
     $("total-rows").textContent = project.totalRows;
+    $("yarn-used").textContent = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(project.yarnBalls);
+    renderTimer();
     $("undo-row").disabled = project.history.length === 0;
     $("undo-help").textContent = project.history.length ? `${project.history.length} ajout${project.history.length > 1 ? "s" : ""} annulable${project.history.length > 1 ? "s" : ""} · 100 derniers au maximum` : "L’annulation sera disponible après le prochain ajout de rang.";
     $("add-row").disabled = project.totalRows === M.MAX;
@@ -279,12 +353,13 @@ if (typeof document !== "undefined") (() => {
   }
   function openProject(edit) {
     editingProject = edit;
-    $("reset-project").hidden = !edit;
+    $("project-actions").hidden = !edit;
     $("project-form").reset();
     $("project-error").textContent = "";
     $("dialog-title").textContent = edit ? "Modifier l’ouvrage" : "Un nouvel ouvrage";
     $("submit-project").textContent = edit ? "Enregistrer" : "Créer l’ouvrage";
     $("name-input").value = edit ? activeProject().name : "";
+    $("yarn-input").value = edit ? activeProject().yarnBalls : 0;
     $("project-dialog").showModal();
     $("name-input").focus();
   }
@@ -316,6 +391,32 @@ if (typeof document !== "undefined") (() => {
   $("new-project").addEventListener("click", () => openProject(false));
   $("first-project").addEventListener("click", () => openProject(false));
   $("edit-project").addEventListener("click", () => openProject(true));
+  $("edit-yarn").addEventListener("click", () => { openProject(true); $("yarn-input").focus(); });
+  $("timer-toggle").addEventListener("click", () => commit(() => {
+    const project = activeProject();
+    if (project.timerStartedAt === null) M.startTimer(state, project.id);
+    else M.pauseTimer(project);
+  }));
+  // L'intervalle ne sert qu'à l'affichage : l'heure de départ sauvegardée fait foi.
+  setInterval(() => { if (document.visibilityState === "visible") renderTimer(); }, 1000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") renderTimer(); });
+  $("reset-time").addEventListener("click", () => {
+    if (!window.confirm("Remettre le temps de cet ouvrage à zéro et arrêter son chronomètre ? Les rangs et les pelotes sont conservés.")) return;
+    commit(() => M.resetTimer(activeProject()), "Temps remis à zéro."); $("project-dialog").close();
+  });
+  $("delete-project").addEventListener("click", () => {
+    const project = activeProject();
+    if (!window.confirm(`Supprimer définitivement « ${project.name} », ses compteurs, son temps et ses pelotes ? Les autres ouvrages seront conservés. Vous pouvez d’abord exporter une sauvegarde dans les paramètres.`)) return;
+    // Enregistrer avant de remplacer l'écran : un échec ne doit pas masquer l'ouvrage.
+    const candidate = M.validateState(state);
+    M.deleteProject(candidate, project.id);
+    try {
+      if (saveBlocked) throw new Error("Sauvegarde inaccessible.");
+      localStorage.setItem("mon-tricot.v2", JSON.stringify(candidate));
+      state = candidate; storageWarning = "";
+      render("Ouvrage supprimé."); $("project-dialog").close(); $("new-project").focus();
+    } catch { $("project-error").textContent = "Suppression impossible : l’enregistrement local est indisponible. L’ouvrage est conservé."; }
+  });
   $("close-dialog").addEventListener("click", () => $("project-dialog").close());
   $("close-counter").addEventListener("click", closeCounter);
   $("add-counter").addEventListener("click", () => openCounter());
@@ -323,7 +424,9 @@ if (typeof document !== "undefined") (() => {
     event.preventDefault();
     try {
       const candidate = M.createProject($("name-input").value);
-      if (editingProject) activeProject().name = candidate.name;
+      const yarnBalls = $("yarn-input").valueAsNumber;
+      M.updateProject(candidate, { name: candidate.name, yarnBalls });
+      if (editingProject) M.updateProject(activeProject(), { name: candidate.name, yarnBalls });
       else { state.projects.push(candidate); state.activeId = candidate.id; }
       save(); render(); $("project-dialog").close(); $("add-row").focus();
     } catch (error) { $("project-error").textContent = error.message; }
@@ -356,7 +459,7 @@ if (typeof document !== "undefined") (() => {
     commit(() => M.deleteCounter(activeProject(), editingCounterId), "Sous-compteur supprimé."); closeCounter();
   });
   $("reset-project").addEventListener("click", () => {
-    if (!window.confirm(`Remettre tous les compteurs de « ${activeProject().name} » à zéro et réactiver ses sous-compteurs ? Les réglages sont conservés. Cette action est définitive.`)) return;
+    if (!window.confirm(`Remettre les rangs et séries de « ${activeProject().name} » à zéro et réactiver ses sous-compteurs ? Le temps, les pelotes et les réglages sont conservés. Cette action est définitive.`)) return;
     commit(() => M.resetProject(activeProject()), "Ouvrage réinitialisé."); $("project-dialog").close();
   });
   // Un autre onglet ne doit pas laisser cet écran travailler sur un ancien historique.
@@ -365,7 +468,7 @@ if (typeof document !== "undefined") (() => {
     saveBlocked = false;
     storageWarning = "";
     $("counter-dialog").close(); $("project-dialog").close();
-    state = { version: 2, projects: [], activeId: null };
+    state = { version: 3, projects: [], activeId: null };
     document.dispatchEvent(new Event("mon-tricot-data-changed"));
     load(); render("Les données ont changé dans un autre onglet. L’affichage a été actualisé.");
   });

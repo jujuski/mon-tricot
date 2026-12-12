@@ -88,6 +88,7 @@ summary { min-height: 48px; padding: 14px 0; cursor: pointer; font-size: 14px; f
 .optional { font-weight: 400; font-size: 12px; color: var(--muted); }
 .form-error { color: #934329; font-size: 13px; line-height: 1.6; }
 .form-error:empty { display: none; }
+#submit-project { margin-top: 20px; }
 .danger-button { color: #934329; }
 @media (max-width: 350px) { .app { padding-left: 16px; padding-right: 16px; } .subcounter-card { padding-left: 14px; padding-right: 14px; } }
 
@@ -121,3 +122,20 @@ dialog { max-height: calc(100dvh - max(20px, env(safe-area-inset-top)) - max(20p
 
 .row-controls { left: max(24px, env(safe-area-inset-left)); right: max(24px, env(safe-area-inset-right)); transform: none; width: auto; max-width: 444px; margin-left: auto; margin-right: auto; }
 @media (max-width: 350px) { .row-controls { left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right)); width: auto; } }
+
+/* Les actions de séance et de répétition sont de véritables zones tactiles. */
+.pause-button { width: 100%; min-height: 52px; margin: 16px 0 8px; padding: 12px 16px; border: 1px solid; border-radius: 13px; font-size: 14px; font-weight: 650; line-height: 1.4; }
+.pause-action { color: #614d30; background: #f3eadc; border-color: #b7a283; }
+.resume-action { color: #fff; background: #426454; border-color: #426454; }
+.pause-button:active { filter: brightness(.94); }
+.subcounter-card.is-paused { border-color: #c5b495; }
+.session-card { background: #fffefb; border: 1px solid var(--line); border-radius: 22px; padding: 18px; margin-top: 20px; }
+.session-card h2 { font-size: 15px; font-weight: 600; margin: 0; }
+.session-card .eyebrow { font-size: 9px; margin: 0; text-align: right; }
+.project-time { font-size: clamp(24px, 8vw, 36px); letter-spacing: 1px; font-variant-numeric: tabular-nums; margin: 18px 0 0; overflow-wrap: anywhere; }
+.session-card .field-help { margin-bottom: 12px; }
+.yarn-summary { border-top: 1px solid var(--line); padding-top: 6px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); }
+.yarn-summary p { margin: 0; overflow-wrap: anywhere; }
+.yarn-summary strong { color: var(--ink); font-size: 20px; font-weight: 600; }
+.delete-project-button { width: 100%; min-height: 52px; border: 1px solid #ad6b58; border-radius: 13px; background: #fbefea; color: #813c29; padding: 12px; font-size: 14px; font-weight: 600; margin-top: 10px; }
+#project-actions { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 20px; }
