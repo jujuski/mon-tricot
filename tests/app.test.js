@@ -6,7 +6,7 @@ const copy = (value) => JSON.parse(JSON.stringify(value));
 const project = () => M.createProject("Pull sauge");
 const add = (p, frequency = 8, goal = null, name = "Motif") => M.createCounter(p, { name, frequency, goal });
 const rows = (p, n) => { for (let i = 0; i < n; i++) M.addRow(p); };
-const state = (p) => ({ version: 2, projects: [p], activeId: p.id });
+const state = (p) => ({ version: 4, projects: [p], activeId: p.id });
 const counts = (p) => p.counters.map(({ currentRows, completedSeries, status }) => [currentRows, completedSeries, status]);
 
 test("trois sous-compteurs simultanés : 8, 6 et 20", () => {

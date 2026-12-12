@@ -17,6 +17,7 @@
     <title>Mon Tricot — Un rang à la fois</title>
     <link rel="stylesheet" href="style.css">
     <script src="pwa.js" defer></script>
+    <script src="documents.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -27,21 +28,33 @@
         <button id="open-settings" class="settings-button" type="button" aria-label="Paramètres"><span aria-hidden="true">⚙</span></button>
       </header>
 
-      <section class="projects" aria-labelledby="projects-title">
-        <div class="section-heading"><h2 id="projects-title">Mes ouvrages</h2><button id="new-project" class="text-button" type="button">＋ Nouvel ouvrage</button></div>
-        <label class="sr-only" for="project-select">Ouvrage en cours</label>
-        <select id="project-select" hidden></select>
-      </section>
-
-      <section id="empty-state" class="empty-state">
-        <span class="empty-mark" aria-hidden="true">✳</span>
-        <h2>Une nouvelle maille, une nouvelle idée.</h2>
-        <p>Ajoutez votre premier ouvrage et gardez le fil de vos rangs, tout simplement.</p>
-        <button id="first-project" class="primary-button" type="button">Créer mon premier ouvrage</button>
+      <p id="app-notice" class="app-notice" role="status" aria-live="polite"></p>
+      <section id="home-view" aria-labelledby="home-title">
+        <div class="home-intro"><p class="eyebrow">VOTRE ATELIER DE TRICOT</p><h2 id="home-title">De belles idées.<br>Un rang à la fois.</h2><p>Retrouvez le fil de vos créations.</p></div>
+        <div class="section-heading projects-heading"><div><h2>Mes ouvrages <span id="project-count" class="count-badge">0</span></h2></div><button id="new-project" class="new-project-button" type="button">＋ Nouveau</button></div>
+        <div id="project-grid" class="project-grid"></div>
+        <section id="empty-state" class="empty-state">
+          <img src="./icons/icon.svg" width="88" height="88" alt="">
+          <h3>Votre prochaine création commence ici.</h3>
+          <p>Un nom, quelques aiguilles… et c’est parti.</p>
+          <button id="first-project" class="primary-button" type="button">Créer mon premier ouvrage</button>
+        </section>
       </section>
 
       <section id="project-panel" hidden aria-labelledby="project-name">
+        <button id="back-home" class="back-button" type="button">← Mes ouvrages</button>
         <div class="project-heading"><div><p class="eyebrow">SUR MES AIGUILLES</p><h2 id="project-name"></h2></div><button id="edit-project" class="text-button" type="button">Modifier</button></div>
+        <div class="project-clock" aria-label="Temps passé sur cet ouvrage">
+          <span aria-hidden="true">◷</span>
+          <span id="project-time" class="project-time" role="timer" aria-live="off" aria-describedby="timer-state">00:00:00</span>
+          <button id="timer-toggle" class="timer-toggle" type="button" aria-label="Mettre le chrono en pause">Pause</button>
+          <span id="timer-state" class="sr-only"></span>
+        </div>
+        <div class="project-tabs" role="tablist" aria-label="Vue de l’ouvrage">
+          <button id="tab-counters" type="button" role="tab" aria-selected="true" aria-controls="counter-view" tabindex="0">Compteurs</button>
+          <button id="tab-pattern" type="button" role="tab" aria-selected="false" aria-controls="pattern-view" tabindex="-1">Patron</button>
+        </div>
+        <section id="counter-view" role="tabpanel" aria-labelledby="tab-counters">
         <div class="counter-card main-counter">
           <p class="eyebrow">COMPTEUR PRINCIPAL</p>
           <p class="counter" id="total-rows">0</p>
@@ -53,18 +66,35 @@
           <p id="undo-help" class="undo-help"></p>
         </div>
         <p id="milestone" class="milestone" role="status" aria-live="polite" aria-atomic="true"></p>
-        <section class="session-card" aria-labelledby="session-title">
-          <div class="section-heading"><h2 id="session-title">Temps passé</h2><span class="eyebrow">VOTRE SÉANCE</span></div>
-          <p id="project-time" class="project-time" role="timer" aria-live="off">00:00:00</p>
-          <button id="timer-toggle" class="pause-button resume-action" type="button">Démarrer le chrono</button>
-          <p id="timer-state" class="field-help"></p>
-          <p id="other-timer" class="field-help" hidden></p>
-          <div class="yarn-summary"><p><strong id="yarn-used">0</strong> pelotes utilisées</p><button id="edit-yarn" class="text-button" type="button" aria-label="Modifier le nombre de pelotes">Modifier</button></div>
-        </section>
+        <div class="yarn-summary"><p><strong id="yarn-used">0</strong> pelotes utilisées</p><button id="edit-yarn" class="text-button" type="button" aria-label="Modifier le nombre de pelotes">Modifier</button></div>
         <div class="subcounters-heading"><h2>Mes sous-compteurs</h2><p>Chacun suit son propre rythme.</p></div>
         <div id="subcounters"></div>
         <p id="no-counters" class="field-help">Ajoutez une répétition, un motif ou une action à suivre. Chaque nouveau sous-compteur démarre à zéro.</p>
         <button id="add-counter" class="secondary-button" type="button">＋ Ajouter un sous-compteur</button>
+        </section>
+        <section id="pattern-view" role="tabpanel" aria-labelledby="tab-pattern" hidden>
+          <div class="pattern-intro"><p class="eyebrow">TOUT SOUS LA MAIN</p><h2>Votre patron, à vos côtés.</h2><p>Gardez les explications et vos petits repères au même endroit.</p></div>
+          <form id="pattern-form" class="pattern-card" novalidate>
+            <label for="pattern-title">Nom du patron <span class="optional">(facultatif)</span></label>
+            <input id="pattern-title" maxlength="120" placeholder="Ex. : Le pull du dimanche" autocomplete="off">
+            <label for="pattern-link">Lien vers le patron <span class="optional">(facultatif)</span></label>
+            <input id="pattern-link" type="url" inputmode="url" maxlength="2000" placeholder="https://…" aria-describedby="pattern-link-help">
+            <p id="pattern-link-help" class="field-help">Le lien nécessite Internet. Ajoutez le fichier ci-dessous pour l’avoir aussi hors connexion.</p>
+            <a id="open-pattern-link" class="document-link" target="_blank" rel="noopener noreferrer" hidden>Ouvrir le site du patron ↗</a>
+            <label for="pattern-notes">Explications et notes</label>
+            <textarea id="pattern-notes" rows="9" maxlength="50000" placeholder="Taille choisie, explications du patron, étapes, adaptations…"></textarea>
+            <p id="pattern-form-status" class="field-help" role="status" aria-live="polite"></p>
+            <button id="save-pattern" class="primary-button" type="submit">Enregistrer le patron</button>
+          </form>
+          <section class="pattern-card" aria-labelledby="documents-title">
+            <div class="section-heading"><h3 id="documents-title">Mes documents</h3><span id="document-count" class="count-badge">0</span></div>
+            <p class="field-help">Ajoutez un PDF ou des photos des explications. Les fichiers restent sur cet appareil et se consultent hors connexion.</p>
+            <label class="upload-pattern-button" for="pattern-file">＋ Ajouter un PDF ou une image<input id="pattern-file" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" aria-describedby="pattern-file-help document-status"></label>
+            <p id="pattern-file-help" class="field-help">15 Mo par fichier · 10 documents par ouvrage · PDF, PNG, JPG ou WebP.</p>
+            <p id="document-status" class="field-help" role="status" aria-live="polite"></p>
+            <div id="pattern-documents" class="pattern-documents"></div>
+          </section>
+        </section>
       </section>
 
       <footer><span class="local-dot" aria-hidden="true"></span><span id="save-status" role="status">Vos ouvrages restent sur cet appareil.</span></footer>
@@ -115,26 +145,20 @@
         <div id="counter-danger" hidden><button id="reset-counter" class="reset-button" type="button">Réinitialiser ce sous-compteur</button><button id="delete-counter" class="reset-button danger-button" type="button">Supprimer ce sous-compteur</button></div>
       </form>
     </dialog>
+    <dialog id="document-dialog" aria-labelledby="document-dialog-title">
+      <div class="dialog-heading"><h2 id="document-dialog-title">Document du patron</h2><button id="close-document" class="close-button" type="button" aria-label="Fermer le document">×</button></div>
+      <p id="document-view-status" class="field-help" role="status"></p>
+      <img id="document-image" class="document-image" alt="" hidden>
+      <a id="document-open" class="primary-button document-link" target="_blank" rel="noopener noreferrer" hidden>Ouvrir le PDF ↗</a>
+      <a id="document-download" class="secondary-button document-link" hidden>Télécharger ce document</a>
+      <p class="field-help">Le document provient du stockage de cet appareil. Il n’est envoyé à aucun serveur.</p>
+    </dialog>
     <dialog id="settings-dialog" aria-labelledby="settings-title">
       <div class="dialog-heading"><h2 id="settings-title">Paramètres</h2><button id="close-settings" class="close-button" type="button" aria-label="Fermer les paramètres">×</button></div>
       <section class="settings-section" aria-labelledby="comfort-title">
         <h3 id="comfort-title">Pendant le tricot</h3>
         <label class="toggle-label" for="keep-awake"><span>Garder l’écran allumé pendant le tricot</span><input id="keep-awake" type="checkbox" aria-describedby="wake-status"></label>
         <p id="wake-status" class="field-help" role="status">Désactivé par défaut.</p>
-      </section>
-      <section class="settings-section" aria-labelledby="backup-title">
-        <h3 id="backup-title">Mes sauvegardes</h3>
-        <p class="field-help">Vos données restent sur cet appareil. Un fichier JSON permet de les conserver ou de les transférer vers un autre téléphone.</p>
-        <button id="export-backup" class="secondary-button" type="button">Exporter tous mes ouvrages</button>
-        <label class="import-label" for="import-file">Importer une sauvegarde JSON</label>
-        <input id="import-file" type="file" accept=".json,application/json" aria-describedby="import-help backup-status">
-        <p id="import-help" class="field-help">Fichier de 10 Mo maximum. Le remplacement de vos ouvrages exige votre confirmation.</p>
-        <div id="import-review" class="import-review" hidden>
-          <p id="import-summary"></p>
-          <button id="confirm-import" class="primary-button" type="button">Remplacer mes ouvrages</button>
-          <button id="cancel-import" class="secondary-button" type="button">Annuler l’import</button>
-        </div>
-        <p id="backup-status" class="field-help" role="status" aria-live="polite" aria-atomic="true"></p>
       </section>
       <section class="settings-section" aria-labelledby="offline-title">
         <h3 id="offline-title">Application et installation</h3>
@@ -145,7 +169,7 @@
           <div id="install-ios" hidden><p class="field-help">Sur iPhone, ouvrez cette adresse dans <strong>Safari</strong>. Ouvrez le menu de partage (carré avec une flèche vers le haut), puis choisissez <strong>Sur l’écran d’accueil</strong> et <strong>Ajouter</strong>. Si l’option « Ouvrir comme app web » est proposée, laissez-la activée.</p></div>
           <div id="install-other"><p class="field-help">Sur Android, utilisez le bouton ci-dessous s’il est disponible. Sinon, ouvrez le menu du navigateur et choisissez <strong>Installer l’application</strong> ou <strong>Ajouter à l’écran d’accueil</strong>.</p><p class="field-help">Sur ordinateur, utilisez l’option d’installation de votre navigateur.</p></div>
           <button id="install-native" class="secondary-button" type="button" hidden>Installer l’application</button>
-          <p class="field-help">Attendez le message « Disponible hors connexion » avant de fermer l’application. Si vos ouvrages n’apparaissent pas dans l’app installée, importez le JSON exporté depuis le navigateur.</p>
+          <p class="field-help">Attendez le message « Disponible hors connexion » avant de fermer l’application. Vos ouvrages restent liés au navigateur ou à l’installation utilisés.</p>
         </details>
         <button id="check-update" class="secondary-button" type="button">Rechercher une mise à jour</button>
         <button id="apply-update" class="primary-button" type="button" hidden>Mettre à jour et recharger</button>

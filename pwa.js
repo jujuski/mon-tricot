@@ -59,10 +59,9 @@ const MonTricotPWA = (() => {
     };
   }
 
-  function init({ model, getState, replaceState, flush }) {
+  function init({ flush }) {
     const $ = (id) => document.getElementById(id);
     const status = (id, message) => { $(id).textContent = message; };
-    let pendingImport = null;
     let installPrompt = null;
     let registration = null;
     let reloadRequested = false;
@@ -132,58 +131,6 @@ const MonTricotPWA = (() => {
     });
     window.addEventListener("pagehide", () => wake.pageHidden());
     window.addEventListener("pageshow", () => { void wake.pageShown(); });
-
-    $("export-backup").addEventListener("click", () => {
-      try {
-        const content = model.exportBackup(getState());
-        const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `mon-tricot-${new Date().toISOString().slice(0, 10)}.json`;
-        document.body.append(link); link.click(); link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 30000);
-        status("backup-status", "Fichier JSON préparé. Conservez-le dans vos fichiers pour pouvoir restaurer vos ouvrages.");
-      } catch (error) { status("backup-status", `Export impossible : ${error.message}`); }
-    });
-    const cancelImport = () => {
-      pendingImport = null;
-      $("import-review").hidden = true;
-      $("import-file").value = "";
-    };
-    $("import-file").addEventListener("change", async (event) => {
-      cancelImportReview();
-      const file = event.target.files[0];
-      if (!file) return;
-      try {
-        if (file.size > model.BACKUP_MAX_BYTES) throw new Error("Ce fichier dépasse la limite de 10 Mo.");
-        const text = await file.text();
-        // Un changement de fichier ou d'onglet pendant la lecture rend ce résultat caduc.
-        if (event.target.files[0] !== file) return;
-        pendingImport = model.parseBackup(text);
-        $("import-review").hidden = false;
-        status("import-summary", `Sauvegarde valide : ${pendingImport.projects.length} ouvrage(s). Confirmez pour remplacer tous les ouvrages actuels et leur historique par cette sauvegarde. Cette opération est définitive ; exportez vos ouvrages actuels si vous souhaitez les conserver.`);
-        status("backup-status", "Aucune donnée n’a encore été remplacée.");
-      } catch (error) {
-        if (event.target.files[0] !== file) return;
-        cancelImport(); status("backup-status", `Import refusé : ${error.message} Vos ouvrages sont conservés.`);
-      }
-    });
-    function cancelImportReview() { pendingImport = null; $("import-review").hidden = true; }
-    $("cancel-import").addEventListener("click", () => { cancelImport(); status("backup-status", "Import annulé. Vos ouvrages sont conservés."); });
-    $("confirm-import").addEventListener("click", () => {
-      if (!pendingImport) return;
-      try {
-        // setItem est atomique : l'état en mémoire n'est remplacé qu'après son succès.
-        const validated = model.restoreBackup(localStorage, pendingImport);
-        replaceState(validated);
-        cancelImport(); status("backup-status", "Import terminé. Tous les ouvrages et leur historique ont été restaurés.");
-      } catch (error) { status("backup-status", `Import impossible : ${error.message} Vos ouvrages sont conservés.`); }
-    });
-    document.addEventListener("mon-tricot-data-changed", () => {
-      if (pendingImport) status("backup-status", "Les données ont changé dans un autre onglet. Sélectionnez de nouveau votre sauvegarde avant de confirmer.");
-      cancelImport();
-    });
-    $("settings-dialog").addEventListener("close", cancelImport);
 
     function showUpdate() {
       $("apply-update").hidden = !registration?.waiting && !reloadAvailable;

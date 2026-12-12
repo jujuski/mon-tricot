@@ -11,10 +11,10 @@ const root = path.resolve(__dirname, "..");
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8"));
 const scope = "https://example.test/mon-tricot/";
 const makeState = () => {
-  const p = M.createProject("Pull exporté");
+  const p = M.createProject("Pull sauge");
   M.createCounter(p, { name: "Torsades", frequency: 6, goal: 3 });
   for (let i = 0; i < 7; i++) M.addRow(p);
-  return { version: 2, projects: [p], activeId: p.id };
+  return { version: 4, projects: [p], activeId: p.id };
 };
 
 test("manifeste : identité, français, standalone, portrait, couleurs et icônes", () => {
@@ -85,58 +85,26 @@ test("maskable : pelote et aiguilles entièrement dans le cercle de sécurité c
   }
 });
 
-test("export/réimport : tous les ouvrages, pauses, objectifs et historique conservés", () => {
+test("sauvegarde locale : ouvrages, pauses et historique conservés", () => {
   const original = makeState();
-  const second = M.createProject("Écharpe"); M.createCounter(second,{name:"Motif",frequency:8});
-  M.addRow(second); M.toggleCounter(second,second.counters[0].id); M.addRow(second);
-  original.projects.push(second);
-  const exported = M.exportBackup(original); const restored = M.parseBackup(exported);
+  const restored = M.load({getItem:key=>key === "mon-tricot.v2" ? JSON.stringify(original) : null}).state;
   assert.deepEqual(restored, original);
   M.undoRow(restored.projects[0]); assert.equal(restored.projects[0].totalRows,6);
-  assert.deepEqual(M.parseBackup(JSON.stringify(original)), original);
 });
 
-test("import valide : écriture atomique et seule la clé des ouvrages est remplacée", () => {
-  const existing = JSON.stringify(makeState()); const incoming = makeState();
-  const data = new Map([["mon-tricot.v2",existing],["mon-tricot.v1","copie v1"],["mon-tricot.preferences.v1","préférences"]]);
-  const storage = { setItem(key,value) { data.set(key,value); } };
-  assert.deepEqual(M.restoreBackup(storage,incoming),incoming);
-  assert.equal(data.get("mon-tricot.v2"),JSON.stringify(incoming));
-  assert.equal(data.get("mon-tricot.v1"),"copie v1"); assert.equal(data.get("mon-tricot.preferences.v1"),"préférences");
+test("sauvegarde locale corrompue : refus sans modification de l’état original", () => {
+  const original=makeState(); const before=JSON.stringify(original);
+  const invalid=JSON.parse(before); invalid.projects[0].counters[0].frequency=0;
+  assert.throws(()=>M.load({getItem:()=>JSON.stringify(invalid)}));
+  assert.equal(JSON.stringify(original),before);
 });
 
-test("import invalide : aucun accès en écriture et données actuelles inchangées", () => {
-  const existing = makeState(); const before = JSON.stringify(existing); let writes = 0;
-  const storage = { setItem() { writes++; } };
-  const mutations = [
-    (s) => {s.version=999;}, (s) => {s.activeId="inconnu";},
-    (s) => {s.projects[0].counters[0].frequency=0;},
-    (s) => {s.projects[0].history[0].after.totalRows=999;},
-    (s) => {s.projects[0].counters.push({...s.projects[0].counters[0]});},
-    (s) => {s.projects[0].counters[0].goal=-1;},
-    (s) => {s.projects[0].totalRows=1.5;},
-    (s) => {s.projects[0].counters[0].status="inconnu";}
-  ];
-  for (const mutate of mutations) {
-    const invalid = JSON.parse(before); mutate(invalid);
-    assert.throws(() => M.restoreBackup(storage, M.parseBackup(JSON.stringify(invalid))));
-  }
-  for (const invalid of ["{", "null", "[]", '{"format":"autre","data":{}}', '{"version":2,"projects":[],"activeId":"a"}']) assert.throws(() => M.parseBackup(invalid));
-  assert.equal(writes,0); assert.equal(JSON.stringify(existing),before);
-});
-
-test("échec du stockage lors de l’import : aucun remplacement en mémoire", () => {
-  const existing = makeState(); const before = JSON.stringify(existing);
-  const storage = { setItem() { throw new Error("Quota atteint"); } };
-  assert.throws(() => M.restoreBackup(storage,makeState()), /Quota/);
-  assert.equal(JSON.stringify(existing),before);
-});
-
-test("import : limite de taille, sauvegarde vide et migration v1", () => {
-  assert.throws(() => M.parseBackup(" ".repeat(M.BACKUP_MAX_BYTES+1)), /10 Mo/);
-  assert.deepEqual(M.parseBackup(M.exportBackup({version:2,projects:[],activeId:null})),{version:2,projects:[],activeId:null});
-  const migrated = M.parseBackup(JSON.stringify({version:1,projects:[{id:"a",name:"Pull",frequency:8,totalRows:17}],activeId:"a"}));
-  assert.equal(migrated.projects[0].counters[0].completedSeries,2); assert.equal(migrated.projects[0].counters[0].currentRows,1);
+test("aucune fonction de transfert JSON ni bouton d’export conservé", () => {
+  assert.equal(M.exportBackup,undefined); assert.equal(M.parseBackup,undefined); assert.equal(M.restoreBackup,undefined);
+  const html=fs.readFileSync(path.join(root,"index.html"),"utf8");
+  const pwa=fs.readFileSync(path.join(root,"pwa.js"),"utf8");
+  assert.doesNotMatch(html,/id="(?:export-backup|import-file)"/);
+  assert.doesNotMatch(pwa,/export-backup|exportBackup/);
 });
 
 function sentinel() {

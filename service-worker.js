@@ -1,11 +1,11 @@
 "use strict";
 
 // Changer VERSION pour chaque livraison qui modifie une ressource de APP_SHELL.
-const VERSION = "2026-12-12.3";
+const VERSION = "2026-12-12.8";
 const CACHE_PREFIX = `mon-tricot:${encodeURIComponent(self.registration.scope)}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
 const APP_SHELL = [
-  "./", "./index.html", "./style.css", "./pwa.js", "./app.js",
+  "./", "./index.html", "./style.css", "./pwa.js", "./documents.js", "./app.js",
   "./manifest.webmanifest", "./icons/icon.svg", "./icons/icon-192.png",
   "./icons/icon-512.png", "./icons/icon-maskable-512.png",
   "./icons/apple-touch-icon.png", "./icons/favicon-32.png", "./icons/favicon.ico"

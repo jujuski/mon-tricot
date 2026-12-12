@@ -2,6 +2,7 @@
 
 // Le modèle fonctionne aussi dans Node pour tester les règles sans dépendance.
 const MonTricot = (() => {
+  const D = typeof module !== "undefined" && module.exports ? require("./documents.js") : MonTricotDocuments;
   const MAX = Number.MAX_SAFE_INTEGER;
   const HISTORY_LIMIT = 100;
   const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -31,7 +32,7 @@ const MonTricot = (() => {
   }
   const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   function createProject(projectName) {
-    return { id: id(), name: name(projectName), totalRows: 0, counters: [], history: [], elapsedMs: 0, timerStartedAt: null, yarnBalls: 0 };
+    return { id: id(), name: name(projectName), totalRows: 0, counters: [], history: [], elapsedMs: 0, timerStartedAt: null, yarnBalls: 0, pattern: { title: "", link: "", notes: "", files: [] } };
   }
   function projectTracking(value) {
     // Les ouvrages v1/v2 existants acquièrent ces champs sans perdre leurs rangs.
@@ -69,6 +70,30 @@ const MonTricot = (() => {
     for (const item of state.projects) if (item.id !== projectId && item.timerStartedAt !== null) pauseTimer(item, now);
     if (project.timerStartedAt === null) project.timerStartedAt = now;
   }
+  // Seul l’ouvrage ouvert et visible peut compter du temps.
+  function syncSessionTimer(state, { projectId = null, visible = true, paused = false } = {}, now = Date.now()) {
+    if (!integer(now)) throw new Error("L’heure du chronomètre est invalide.");
+    const target = projectId === null ? null : state.projects.find((item) => item.id === projectId);
+    if (projectId !== null && !target) throw new Error("Ouvrage introuvable.");
+    for (const project of state.projects) projectTracking(project);
+    const runningId = visible && !paused ? target?.id : null;
+    let changed = false;
+    for (const project of state.projects) {
+      if (project.id === runningId && project.timerStartedAt === null) {
+        project.timerStartedAt = now; changed = true;
+      } else if (project.id !== runningId && project.timerStartedAt !== null) {
+        pauseTimer(project, now); changed = true;
+      }
+    }
+    return changed;
+  }
+  // Sur disque, les temps sont figés au dernier enregistrement : un arrêt brutal
+  // du navigateur ne doit jamais compter les heures passées hors de l’application.
+  function stateForStorage(state, now = Date.now()) {
+    const saved = validateState(state);
+    syncSessionTimer(saved, {}, now);
+    return saved;
+  }
   function resetTimer(project) { project.elapsedMs = 0; project.timerStartedAt = null; }
   function formatTime(milliseconds) {
     const seconds = Math.floor(milliseconds / 1000);
@@ -79,6 +104,31 @@ const MonTricot = (() => {
     if (index < 0) throw new Error("Ouvrage introuvable.");
     state.projects.splice(index, 1);
     if (state.activeId === projectId) state.activeId = state.projects[Math.min(index, state.projects.length - 1)]?.id ?? null;
+  }
+  function validatePattern(value = { title: "", link: "", notes: "", files: [] }) {
+    if (!value || typeof value.title !== "string" || value.title.length > 120 || typeof value.notes !== "string" || value.notes.length > 50000 || typeof value.link !== "string" || value.link.length > 2000 || !Array.isArray(value.files) || value.files.length > D.MAX_FILES) throw new Error("Le patron est invalide ou trop volumineux.");
+    const link = value.link.trim();
+    if (link) {
+      let url;
+      try { url = new URL(link); } catch { throw new Error("Saisissez un lien complet commençant par https:// ou http://."); }
+      if (!["https:", "http:"].includes(url.protocol)) throw new Error("Le lien du patron doit commencer par https:// ou http://.");
+    }
+    const files = value.files.map((file) => {
+      if (!file || typeof file.id !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(file.id) || typeof file.name !== "string" || !file.name.trim() || file.name.length > 200 || !D.TYPES.includes(file.type) || !integer(file.size, 1) || file.size > D.MAX_FILE_BYTES) throw new Error("Un document du patron est invalide.");
+      return { id: file.id, name: file.name.trim(), type: file.type, size: file.size };
+    });
+    if (new Set(files.map((file) => file.id)).size !== files.length) throw new Error("Documents dupliqués dans le patron.");
+    return { title: value.title.trim(), link, notes: value.notes, files };
+  }
+  function setPattern(project, values) {
+    project.pattern = validatePattern({ ...project.pattern, ...values, files: project.pattern.files });
+  }
+  function addPatternFile(project, file) {
+    project.pattern = validatePattern({ ...project.pattern, files: [...project.pattern.files, file] });
+  }
+  function removePatternFile(project, fileId) {
+    if (!project.pattern.files.some((file) => file.id === fileId)) throw new Error("Document introuvable.");
+    project.pattern = validatePattern({ ...project.pattern, files: project.pattern.files.filter((file) => file.id !== fileId) });
   }
   function createCounter(project, values) {
     const item = counter({ id: id(), name: values.name, frequency: values.frequency ?? 8, currentRows: 0, completedSeries: 0, goal: values.goal ?? null, status: "active", notice: false });
@@ -154,10 +204,11 @@ const MonTricot = (() => {
     project.history = [];
   }
   function validateState(value) {
-    if (!value || ![2, 3].includes(value.version) || !Array.isArray(value.projects)) throw new Error("Sauvegarde de format inconnu.");
+    if (!value || ![2, 3, 4].includes(value.version) || !Array.isArray(value.projects)) throw new Error("Sauvegarde de format inconnu.");
     const projects = value.projects.map((project) => {
       if (!project || typeof project.id !== "string" || !project.id || !Array.isArray(project.history) || project.history.length > HISTORY_LIMIT) throw new Error("Ouvrage invalide.");
-      if (value.version === 3 && ["elapsedMs", "timerStartedAt", "yarnBalls"].some((key) => project[key] === undefined)) throw new Error("Le suivi de l’ouvrage est incomplet.");
+      if (value.version >= 3 && ["elapsedMs", "timerStartedAt", "yarnBalls"].some((key) => project[key] === undefined)) throw new Error("Le suivi de l’ouvrage est incomplet.");
+      if (value.version >= 4 && project.pattern === undefined) throw new Error("Le patron de l’ouvrage est manquant.");
       const current = snapshot(project);
       const history = project.history.map((entry) => {
         if (!entry || typeof entry !== "object") throw new Error("Historique invalide.");
@@ -167,12 +218,14 @@ const MonTricot = (() => {
         if (!equal(nextRow(history[i].before), history[i].after) || (i > 0 && !equal(history[i - 1].after, history[i].before))) throw new Error("Historique incohérent.");
       }
       if (history.length && !equal(history.at(-1).after, current)) throw new Error("Historique incompatible avec les compteurs.");
-      return { id: project.id, name: name(project.name), ...current, history, ...projectTracking(project) };
+      return { id: project.id, name: name(project.name), ...current, history, ...projectTracking(project), pattern: validatePattern(project.pattern) };
     });
     if (projects.filter((project) => project.timerStartedAt !== null).length > 1) throw new Error("Une sauvegarde ne peut contenir qu’un seul chronomètre en marche.");
+    const documentIds = projects.flatMap((project) => project.pattern.files.map((file) => file.id));
+    if (new Set(documentIds).size !== documentIds.length) throw new Error("Un même document appartient à plusieurs ouvrages.");
     const ids = new Set(projects.map((project) => project.id));
     if (ids.size !== projects.length) throw new Error("Identifiants d’ouvrages dupliqués.");
-    return { version: 3, projects, activeId: ids.has(value.activeId) ? value.activeId : (projects[0]?.id ?? null) };
+    return { version: 4, projects, activeId: ids.has(value.activeId) ? value.activeId : (projects[0]?.id ?? null) };
   }
   function migrate(value) {
     if (!value || value.version !== 1 || !Array.isArray(value.projects)) throw new Error("Ancienne sauvegarde invalide.");
@@ -182,47 +235,18 @@ const MonTricot = (() => {
     });
     return validateState({ version: 2, projects, activeId: value.activeId });
   }
-  // La clé v1 reste intacte. Le schéma 3 conserve la clé v2 pour prévenir les
+  // La clé v1 reste intacte. Le schéma 4 conserve la clé v2 pour prévenir les
   // anciennes fenêtres : elles refusent ce format au lieu d’en effacer les nouveaux champs.
   function load(storage) {
     const current = storage.getItem("mon-tricot.v2");
     if (current !== null) {
       const saved = JSON.parse(current);
-      return { state: validateState(saved), migrated: saved.version === 2 };
+      return { state: validateState(saved), migrated: saved.version < 4 };
     }
     const legacy = storage.getItem("mon-tricot.v1");
-    return legacy !== null ? { state: migrate(JSON.parse(legacy)), migrated: true } : { state: { version: 3, projects: [], activeId: null }, migrated: false };
+    return legacy !== null ? { state: migrate(JSON.parse(legacy)), migrated: true } : { state: { version: 4, projects: [], activeId: null }, migrated: false };
   }
-  const BACKUP_MAX_BYTES = 10 * 1024 * 1024;
-  function validateBackupData(value) {
-    if (!value || !Array.isArray(value.projects)) throw new Error("Le fichier ne contient pas une sauvegarde Mon Tricot.");
-    const validSelection = value.projects.length === 0 ? value.activeId === null : typeof value.activeId === "string" && value.projects.some((project) => project?.id === value.activeId);
-    if (!validSelection) throw new Error("La sélection de l’ouvrage est invalide.");
-    if (value.version === 1) return migrate(value);
-    return validateState(value);
-  }
-  function parseBackup(text) {
-    if (typeof text !== "string" || new TextEncoder().encode(text).length > BACKUP_MAX_BYTES) throw new Error("Le fichier doit être un JSON de 10 Mo maximum.");
-    let value;
-    try { value = JSON.parse(text); } catch { throw new Error("Ce fichier n’est pas un JSON valide."); }
-    if (value?.format !== undefined) {
-      if (value.format !== "mon-tricot" || value.backupVersion !== 1 || typeof value.exportedAt !== "string" || !Number.isFinite(Date.parse(value.exportedAt))) throw new Error("Format de sauvegarde inconnu.");
-      value = value.data;
-    }
-    return validateBackupData(value);
-  }
-  function exportBackup(value) {
-    const data = validateBackupData(value);
-    const text = JSON.stringify({ format: "mon-tricot", backupVersion: 1, exportedAt: new Date().toISOString(), data }, null, 2);
-    if (new TextEncoder().encode(text).length > BACKUP_MAX_BYTES) throw new Error("La sauvegarde dépasse la limite de 10 Mo.");
-    return text;
-  }
-  function restoreBackup(storage, candidate) {
-    const validated = validateBackupData(candidate);
-    storage.setItem("mon-tricot.v2", JSON.stringify(validated));
-    return validated;
-  }
-  return { MAX, HISTORY_LIMIT, projectTracking, updateProject, elapsedTime, pauseTimer, startTimer, resetTimer, formatTime, deleteProject, createProject, createCounter, editCounter, toggleCounter, resetCounter, deleteCounter, addRow, undoRow, resetProject, validateState, migrate, load, BACKUP_MAX_BYTES, parseBackup, exportBackup, restoreBackup };
+  return { syncSessionTimer, stateForStorage, MAX, HISTORY_LIMIT, validatePattern, setPattern, addPatternFile, removePatternFile, projectTracking, updateProject, elapsedTime, pauseTimer, startTimer, resetTimer, formatTime, deleteProject, createProject, createCounter, editCounter, toggleCounter, resetCounter, deleteCounter, addRow, undoRow, resetProject, validateState, migrate, load };
 })();
 
 if (typeof module !== "undefined" && module.exports) module.exports = MonTricot;
@@ -230,18 +254,27 @@ if (typeof module !== "undefined" && module.exports) module.exports = MonTricot;
 if (typeof document !== "undefined") (() => {
   const M = MonTricot;
   const $ = (id) => document.getElementById(id);
-  let state = { version: 3, projects: [], activeId: null };
+  let state = { version: 4, projects: [], activeId: null };
   let storageWarning = "";
   let saveBlocked = false;
   let editingProject = false;
   let editingCounterId = null;
+  let currentView = "home";
+  let activeTab = "counters";
+  let timerManuallyPaused = false;
+  let patternOwner = null;
+  let documentURL = null;
+  let documentRequest = 0;
+  let fileBusy = false;
+  const documentStore = MonTricotDocuments.createStore();
   const activeProject = () => state.projects.find((project) => project.id === state.activeId);
 
   function load() {
     try {
       const loaded = M.load(localStorage);
       state = loaded.state;
-      if (loaded.migrated) save();
+      const timerStopped = M.syncSessionTimer(state);
+      if (loaded.migrated || timerStopped) save();
     } catch {
       saveBlocked = true;
       storageWarning = "Sauvegarde inaccessible ou invalide : elle est conservée sans modification. Les changements de cette session ne seront pas enregistrés. Vérifiez l’accès au stockage avant de recharger.";
@@ -250,7 +283,7 @@ if (typeof document !== "undefined") (() => {
   function save() {
     if (saveBlocked) return false;
     try {
-      localStorage.setItem("mon-tricot.v2", JSON.stringify(state));
+      localStorage.setItem("mon-tricot.v2", JSON.stringify(M.stateForStorage(state)));
       storageWarning = "";
       return true;
     } catch {
@@ -275,6 +308,166 @@ if (typeof document !== "undefined") (() => {
     try { const result = action(); save(); render(typeof message === "function" ? message(result) : message); }
     catch (error) { render(error.message); }
   }
+  function persistCandidate(candidate) {
+    if (saveBlocked) throw new Error("Le stockage local est indisponible. Vos données actuelles sont conservées.");
+    const validated = M.validateState(candidate);
+    localStorage.setItem("mon-tricot.v2", JSON.stringify(M.stateForStorage(validated)));
+    state = validated;
+    storageWarning = "";
+  }
+  function renderHome() {
+    $("project-count").textContent = state.projects.length;
+    $("project-grid").replaceChildren(...state.projects.map((project, index) => {
+      const card = button("", `project-card tone-${index % 3}`, () => openProjectView(project.id), `Ouvrir ${project.name}, ${project.totalRows} rang${project.totalRows > 1 ? "s" : ""}`);
+      const cover = element("div", "project-cover");
+      const top = element("div", "project-cover-top");
+      top.append(element("span", "project-label", `OUVRAGE ${String(index + 1).padStart(2, "0")}`), element("span", "project-arrow", "↗"));
+      const icon = document.createElement("img"); icon.src = "./icons/icon.svg"; icon.alt = ""; icon.width = 76; icon.height = 76;
+      cover.append(top, icon);
+      if (project.timerStartedAt !== null) cover.append(element("span", "running-badge", "● Séance en cours"));
+      const body = element("div", "project-card-body");
+      body.append(element("h3", "", project.name));
+      const metrics = element("p", "project-metrics", `${project.totalRows} rang${project.totalRows > 1 ? "s" : ""} · ${new Intl.NumberFormat("fr-FR").format(project.yarnBalls)} pelotes`);
+      const bottom = element("div", "project-card-bottom");
+      const clock = element("span", "card-clock", M.formatTime(M.elapsedTime(project))); clock.dataset.projectClock = project.id;
+      const hasPattern = project.pattern.title || project.pattern.notes || project.pattern.link || project.pattern.files.length;
+      bottom.append(clock, element("span", "pattern-indicator", hasPattern ? "Patron ajouté" : "À vos aiguilles"));
+      body.append(metrics, bottom); card.append(cover, body); return card;
+    }));
+  }
+  function patternDirty() {
+    const project = activeProject();
+    return project && patternOwner === project.id && ["title", "link", "notes"].some((field) => $("pattern-" + field).value !== project.pattern[field]);
+  }
+  function leavePattern() {
+    if (activeTab === "pattern" && patternDirty() && !window.confirm("Quitter le patron sans enregistrer vos dernières modifications ?")) return false;
+    patternOwner = null;
+    return true;
+  }
+  function openProjectView(projectId) {
+    if (!leavePattern()) return;
+    if (!state.projects.some((project) => project.id === projectId)) return;
+    state.activeId = projectId; currentView = "project"; activeTab = "counters";
+    timerManuallyPaused = false; syncTimer();
+    save(); render(); window.scrollTo({ top: 0, behavior: "auto" });
+    $("project-name").tabIndex = -1; $("project-name").focus({ preventScroll: true });
+  }
+  function selectTab(tab) {
+    if (tab === activeTab) return;
+    if (!leavePattern()) return;
+    activeTab = tab; render(); $("tab-" + tab).focus();
+  }
+  $("back-home").addEventListener("click", () => {
+    if (!leavePattern()) return;
+    currentView = "home"; syncTimer(); render(); window.scrollTo({ top: 0, behavior: "auto" }); $("new-project").focus({ preventScroll: true });
+  });
+  for (const tab of ["counters", "pattern"]) {
+    $("tab-" + tab).addEventListener("click", () => selectTab(tab));
+    $("tab-" + tab).addEventListener("keydown", (event) => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      selectTab(event.key === "Home" ? "counters" : event.key === "End" ? "pattern" : tab === "counters" ? "pattern" : "counters");
+    });
+  }
+  function renderPattern() {
+    const project = activeProject();
+    if (!project) return;
+    patternOwner = project.id;
+    for (const field of ["title", "link", "notes"]) $("pattern-" + field).value = project.pattern[field];
+    $("open-pattern-link").hidden = !project.pattern.link;
+    $("open-pattern-link").href = project.pattern.link || "#";
+    $("pattern-form-status").textContent = "";
+    $("document-status").textContent = "";
+    renderDocuments();
+  }
+  function renderDocuments() {
+    const project = activeProject();
+    if (!project) return;
+    $("document-count").textContent = project.pattern.files.length;
+    $("pattern-documents").replaceChildren(...project.pattern.files.map((file) => {
+      const row = element("div", "document-row");
+      const badge = element("span", "document-type", file.type === "application/pdf" ? "PDF" : "IMG");
+      const open = button("", "document-name", () => { void openDocument(file); }, `Consulter ${file.name}`);
+      open.append(element("strong", "", file.name), element("span", "", `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(file.size / (file.size < 1048576 ? 1024 : 1048576))} ${file.size < 1048576 ? "Ko" : "Mo"} · Consulter`));
+      const remove = button("×", "document-remove", () => { void removeDocument(file); }, `Retirer ${file.name}`);
+      row.append(badge, open, remove); return row;
+    }));
+  }
+  $("pattern-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    try {
+      const candidate = M.validateState(state);
+      const project = candidate.projects.find((item) => item.id === state.activeId);
+      M.setPattern(project, { title: $("pattern-title").value, link: $("pattern-link").value, notes: $("pattern-notes").value });
+      persistCandidate(candidate); render(); renderPattern();
+      $("pattern-form-status").textContent = "Patron enregistré sur cet appareil.";
+    } catch (error) { $("pattern-form-status").textContent = error.message; }
+  });
+  $("pattern-file").addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    const projectId = activeProject()?.id;
+    if (!file || !projectId || fileBusy) return;
+    fileBusy = true; $("pattern-file").disabled = true;
+    $("document-status").textContent = "Enregistrement du document…";
+    let fileId = null;
+    let stored = false;
+    try {
+      const details = await MonTricotDocuments.inspectFile(file);
+      const project = state.projects.find((item) => item.id === projectId);
+      if (!project) throw new Error("Cet ouvrage n’existe plus.");
+      if (project.pattern.files.length >= MonTricotDocuments.MAX_FILES) throw new Error("Cet ouvrage contient déjà 10 documents. Retirez-en un avant d’en ajouter un autre.");
+      fileId = globalThis.crypto?.randomUUID?.() ?? `doc-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      await documentStore.put(fileId, file, details.type); stored = true;
+      const candidate = M.validateState(state);
+      const target = candidate.projects.find((item) => item.id === projectId);
+      if (!target) throw new Error("Cet ouvrage n’existe plus.");
+      M.addPatternFile(target, { id: fileId, ...details });
+      persistCandidate(candidate); render();
+      if (activeProject()?.id === projectId) { renderDocuments(); $("document-status").textContent = "Document ajouté. Il reste disponible hors connexion sur cet appareil."; }
+    } catch (error) {
+      if (stored) await documentStore.remove([fileId]).catch(() => {});
+      $("document-status").textContent = error.message;
+    } finally { fileBusy = false; $("pattern-file").disabled = false; $("pattern-file").value = ""; }
+  });
+  async function removeDocument(file) {
+    if (!window.confirm(`Retirer « ${file.name} » de cet ouvrage ? Les autres documents et vos notes sont conservés.`)) return;
+    try {
+      const candidate = M.validateState(state);
+      M.removePatternFile(candidate.projects.find((project) => project.id === state.activeId), file.id);
+      persistCandidate(candidate); render(); renderDocuments();
+      await documentStore.remove([file.id]);
+      $("document-status").textContent = "Document retiré.";
+    } catch (error) { $("document-status").textContent = error.message; }
+  }
+  async function openDocument(file) {
+    const request = ++documentRequest;
+    $("document-dialog-title").textContent = file.name;
+    $("document-view-status").textContent = "Ouverture du document…";
+    $("document-image").hidden = true; $("document-open").hidden = true; $("document-download").hidden = true;
+    $("document-dialog").showModal();
+    try {
+      const blob = await documentStore.get(file.id);
+      if (request !== documentRequest || !$("document-dialog").open) return;
+      if (!blob) throw new Error("Ce fichier n’est plus disponible sur cet appareil. Ajoutez-le à nouveau depuis vos fichiers.");
+      documentURL = URL.createObjectURL(blob);
+      $("document-download").href = documentURL; $("document-download").download = file.name; $("document-download").hidden = false;
+      if (file.type.startsWith("image/")) {
+        $("document-image").src = documentURL; $("document-image").alt = file.name; $("document-image").hidden = false;
+        $("document-image").onerror = () => { $("document-view-status").textContent = "L’image ne peut pas être affichée. Vous pouvez la télécharger ci-dessous."; };
+      } else {
+        $("document-open").href = documentURL; $("document-open").hidden = false;
+      }
+      $("document-view-status").textContent = file.type === "application/pdf" ? "Ouvrez le PDF dans le lecteur de votre navigateur, ou téléchargez-le." : "";
+    } catch (error) { $("document-view-status").textContent = error.message; }
+  }
+  $("close-document").addEventListener("click", () => $("document-dialog").close());
+  $("document-dialog").addEventListener("close", () => {
+    documentRequest += 1;
+    $("document-image").onerror = null; $("document-image").removeAttribute("src");
+    if (documentURL) { URL.revokeObjectURL(documentURL); documentURL = null; }
+  });
+  window.addEventListener("beforeunload", (event) => { if (patternDirty()) { event.preventDefault(); event.returnValue = ""; } });
+
   function counterCard(item) {
     const card = element("article", `subcounter-card${item.notice ? " celebrate" : ""}${item.status === "paused" ? " is-paused" : ""}`);
     card.dataset.counterId = item.id;
@@ -312,34 +505,40 @@ if (typeof document !== "undefined") (() => {
     return card;
   }
   function renderTimer() {
+    for (const clock of document.querySelectorAll("[data-project-clock]")) {
+      const item = state.projects.find((project) => project.id === clock.dataset.projectClock);
+      if (item) clock.textContent = M.formatTime(M.elapsedTime(item));
+    }
     const project = activeProject();
     if (!project) return;
     const running = project.timerStartedAt !== null;
     const elapsed = M.elapsedTime(project);
     $("project-time").textContent = M.formatTime(elapsed);
     $("project-time").setAttribute("aria-label", `Temps passé : ${Math.floor(elapsed / 3600000)} heures et ${Math.floor(elapsed / 60000) % 60} minutes`);
-    $("timer-toggle").textContent = running ? "Mettre le chrono en pause" : (elapsed > 0 ? "Reprendre le chrono" : "Démarrer le chrono");
-    $("timer-toggle").classList.toggle("pause-action", running);
-    $("timer-toggle").classList.toggle("resume-action", !running);
-    $("timer-state").textContent = running ? "En cours · continue jusqu’à votre mise en pause, même après fermeture." : "En pause · démarrez une séance lorsque vous tricotez.";
-    const other = state.projects.find((item) => item.id !== project.id && item.timerStartedAt !== null);
-    $("other-timer").hidden = !other;
-    $("other-timer").textContent = other ? `Le chrono de « ${other.name} » tourne. Démarrer ici le mettra en pause.` : "";
+    $("timer-toggle").textContent = running ? "Pause" : "Reprendre";
+    $("timer-toggle").setAttribute("aria-label", running ? "Mettre le chrono en pause" : "Reprendre le chrono");
+    $("timer-toggle").classList.toggle("is-paused", !running);
+    $("timer-state").textContent = running ? "En cours · démarre à l’ouverture de l’ouvrage et s’arrête quand vous le quittez." : timerManuallyPaused ? "En pause manuelle · reprenez le chrono quand vous le souhaitez." : "En pause · reprend au retour dans cet ouvrage.";
+
   }
   function render(message = "") {
     const project = activeProject();
-    $("project-select").replaceChildren(...state.projects.map((item) => {
-      const option = element("option", "", item.name);
-      option.value = item.id;
-      return option;
-    }));
-    $("project-select").hidden = !project;
-    $("project-select").value = state.activeId ?? "";
-    $("empty-state").hidden = Boolean(project);
-    $("project-panel").hidden = !project;
+    if (!project) { currentView = "home"; activeTab = "counters"; patternOwner = null; }
+    $("home-view").hidden = currentView !== "home";
+    $("empty-state").hidden = state.projects.length > 0;
+    $("project-panel").hidden = currentView !== "project" || !project;
+    document.body.classList.toggle("counter-screen", currentView === "project" && activeTab === "counters");
+    $("counter-view").hidden = activeTab !== "counters";
+    $("pattern-view").hidden = activeTab !== "pattern";
+    for (const tab of ["counters", "pattern"]) {
+      $("tab-" + tab).setAttribute("aria-selected", String(activeTab === tab));
+      $("tab-" + tab).tabIndex = activeTab === tab ? 0 : -1;
+    }
+    renderHome();
     $("save-status").textContent = storageWarning || "Sauvegarde automatique · sur cet appareil";
     $("save-status").parentElement.classList.toggle("warning", Boolean(storageWarning));
-    $("milestone").textContent = message;
+    $("milestone").textContent = currentView === "project" ? message : "";
+    $("app-notice").textContent = currentView === "home" ? message : "";
     if (!project) return;
     $("project-name").textContent = project.name;
     $("total-rows").textContent = project.totalRows;
@@ -350,6 +549,7 @@ if (typeof document !== "undefined") (() => {
     $("add-row").disabled = project.totalRows === M.MAX;
     $("subcounters").replaceChildren(...project.counters.map(counterCard));
     $("no-counters").hidden = project.counters.length > 0;
+    if (currentView === "project" && activeTab === "pattern" && patternOwner !== project.id) renderPattern();
   }
   function openProject(edit) {
     editingProject = edit;
@@ -392,29 +592,42 @@ if (typeof document !== "undefined") (() => {
   $("first-project").addEventListener("click", () => openProject(false));
   $("edit-project").addEventListener("click", () => openProject(true));
   $("edit-yarn").addEventListener("click", () => { openProject(true); $("yarn-input").focus(); });
+  function syncTimer(visible = document.visibilityState === "visible") {
+    const changed = M.syncSessionTimer(state, {
+      projectId: currentView === "project" ? state.activeId : null,
+      visible, paused: timerManuallyPaused
+    });
+    if (changed) save();
+  }
   $("timer-toggle").addEventListener("click", () => commit(() => {
-    const project = activeProject();
-    if (project.timerStartedAt === null) M.startTimer(state, project.id);
-    else M.pauseTimer(project);
+    timerManuallyPaused = !timerManuallyPaused;
+    syncTimer();
   }));
-  // L'intervalle ne sert qu'à l'affichage : l'heure de départ sauvegardée fait foi.
   setInterval(() => { if (document.visibilityState === "visible") renderTimer(); }, 1000);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") renderTimer(); });
+  // Points de sauvegarde sans laisser un chrono tourner dans la sauvegarde.
+  setInterval(() => {
+    if (currentView === "project" && document.visibilityState === "visible" && activeProject()?.timerStartedAt !== null) save();
+  }, 10000);
+  document.addEventListener("visibilitychange", () => { syncTimer(); renderTimer(); });
+  window.addEventListener("pagehide", () => { syncTimer(false); });
+  window.addEventListener("pageshow", () => { syncTimer(); renderTimer(); });
   $("reset-time").addEventListener("click", () => {
     if (!window.confirm("Remettre le temps de cet ouvrage à zéro et arrêter son chronomètre ? Les rangs et les pelotes sont conservés.")) return;
-    commit(() => M.resetTimer(activeProject()), "Temps remis à zéro."); $("project-dialog").close();
+    commit(() => { M.resetTimer(activeProject()); timerManuallyPaused = true; }, "Temps remis à zéro."); $("project-dialog").close();
   });
   $("delete-project").addEventListener("click", () => {
     const project = activeProject();
-    if (!window.confirm(`Supprimer définitivement « ${project.name} », ses compteurs, son temps et ses pelotes ? Les autres ouvrages seront conservés. Vous pouvez d’abord exporter une sauvegarde dans les paramètres.`)) return;
+    if (!window.confirm(`Supprimer définitivement « ${project.name} », ses compteurs, son temps et ses pelotes ? Les autres ouvrages seront conservés.`)) return;
     // Enregistrer avant de remplacer l'écran : un échec ne doit pas masquer l'ouvrage.
     const candidate = M.validateState(state);
     M.deleteProject(candidate, project.id);
     try {
       if (saveBlocked) throw new Error("Sauvegarde inaccessible.");
-      localStorage.setItem("mon-tricot.v2", JSON.stringify(candidate));
+      localStorage.setItem("mon-tricot.v2", JSON.stringify(M.stateForStorage(candidate)));
       state = candidate; storageWarning = "";
+      currentView = "home"; activeTab = "counters"; patternOwner = null;
       render("Ouvrage supprimé."); $("project-dialog").close(); $("new-project").focus();
+      void documentStore.remove(project.pattern.files.map((file) => file.id)).catch(() => {});
     } catch { $("project-error").textContent = "Suppression impossible : l’enregistrement local est indisponible. L’ouvrage est conservé."; }
   });
   $("close-dialog").addEventListener("click", () => $("project-dialog").close());
@@ -427,8 +640,9 @@ if (typeof document !== "undefined") (() => {
       const yarnBalls = $("yarn-input").valueAsNumber;
       M.updateProject(candidate, { name: candidate.name, yarnBalls });
       if (editingProject) M.updateProject(activeProject(), { name: candidate.name, yarnBalls });
-      else { state.projects.push(candidate); state.activeId = candidate.id; }
-      save(); render(); $("project-dialog").close(); $("add-row").focus();
+      else { state.projects.push(candidate); state.activeId = candidate.id; currentView = "project"; activeTab = "counters"; patternOwner = null; }
+      if (!editingProject) { timerManuallyPaused = false; syncTimer(); }
+      save(); render(); $("project-dialog").close(); $(activeTab === "pattern" ? "tab-pattern" : "add-row").focus();
     } catch (error) { $("project-error").textContent = error.message; }
   });
   $("counter-form").addEventListener("submit", (event) => {
@@ -445,7 +659,6 @@ if (typeof document !== "undefined") (() => {
       if (editingCounterId) $("corrections").open = true;
     }
   });
-  $("project-select").addEventListener("change", (event) => { state.activeId = event.target.value; save(); render(); });
   $("add-row").addEventListener("click", () => commit(() => M.addRow(activeProject()), (notices) =>
     notices.map((item) => `${item.name} : série ${item.completedSeries} terminée${item.status === "finished" ? ", objectif atteint" : ""}. Action à effectuer selon votre patron ; geste non confirmé.`).join(" ")
   ));
@@ -468,21 +681,14 @@ if (typeof document !== "undefined") (() => {
     saveBlocked = false;
     storageWarning = "";
     $("counter-dialog").close(); $("project-dialog").close();
-    state = { version: 3, projects: [], activeId: null };
+    timerManuallyPaused = false;
+    state = { version: 4, projects: [], activeId: null };
+    currentView = "home"; activeTab = "counters"; patternOwner = null; $("document-dialog").close();
     document.dispatchEvent(new Event("mon-tricot-data-changed"));
     load(); render("Les données ont changé dans un autre onglet. L’affichage a été actualisé.");
   });
   load(); render();
   MonTricotPWA.init({
-    model: M,
-    getState: () => state,
-    replaceState(candidate) {
-      state = candidate;
-      saveBlocked = false;
-      storageWarning = "";
-      $("counter-dialog").close(); $("project-dialog").close();
-      render("Sauvegarde importée.");
-    },
     flush: save
   });
 })();
