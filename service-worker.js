@@ -1,7 +1,7 @@
 "use strict";
 
 // Changer VERSION pour chaque livraison qui modifie une ressource de APP_SHELL.
-const VERSION = "2026-12-13.10";
+const VERSION = "2026-12-13.11";
 const CACHE_PREFIX = `mon-tricot:${encodeURIComponent(self.registration.scope)}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
 const APP_SHELL = [

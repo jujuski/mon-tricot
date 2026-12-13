@@ -392,18 +392,39 @@ if (typeof document !== "undefined") (() => {
     patternOwner = null;
     return true;
   }
+  const counterList = $("subcounters");
+  function updateCounterRange() {
+    const range = $("counter-range");
+    const count = counterList.childElementCount;
+    const height = counterList.firstElementChild?.offsetHeight;
+    if (!height) { range.hidden = true; return; }
+    const visible = Math.round(counterList.clientHeight / height);
+    range.hidden = count <= visible;
+    if (range.hidden) return;
+    const start = Math.min(count - visible, Math.max(0, Math.round(counterList.scrollTop / height)));
+    range.textContent = `↕ ${start + 1}–${start + visible}/${count}`;
+    range.setAttribute("aria-label", `Sous-compteurs ${start + 1} à ${start + visible} sur ${count}`);
+  }
+  counterList.addEventListener("scroll", updateCounterRange, {passive:true});
+  window.addEventListener("resize", updateCounterRange);
+  function showLatestCounters() {
+    counterList.scrollTop = counterList.scrollHeight;
+    updateCounterRange();
+  }
   function openProjectView(projectId) {
     if (!leavePattern()) return;
     if (!state.projects.some((project) => project.id === projectId)) return;
     state.activeId = projectId; currentView = "project"; activeTab = "counters";
     timerManuallyPaused = false; syncTimer();
-    save(); render(); window.scrollTo({ top: 0, behavior: "auto" });
+    save(); render(); showLatestCounters(); window.scrollTo({ top: 0, behavior: "auto" });
     $("project-name").tabIndex = -1; $("project-name").focus({ preventScroll: true });
   }
   function selectTab(tab) {
     if (tab === activeTab) return;
     if (!leavePattern()) return;
-    activeTab = tab; render(); window.scrollTo(0, 0); $("project-name").focus({preventScroll:true});
+    activeTab = tab; render();
+    if (tab === "counters") showLatestCounters();
+    window.scrollTo(0, 0); $("project-name").focus({preventScroll:true});
   }
   $("back-home").addEventListener("click", () => {
     if (activeTab === "pattern") return selectTab("counters");
@@ -805,6 +826,7 @@ if (typeof document !== "undefined") (() => {
     const previousTop = list.scrollTop;
     list.replaceChildren(...project.counters.map(counterCard));
     list.scrollTop = previousTop;
+    updateCounterRange();
     // Ne pas manquer les rappels des compteurs hors du cadre.
     if (!message && list.scrollHeight > list.clientHeight) {
       const due = project.counters.filter(item => item.notice && item.status === "active");
@@ -918,7 +940,7 @@ if (typeof document !== "undefined") (() => {
         M.editCounter(activeProject(), editingCounterId, values);
       } else M.createCounter(activeProject(), values);
       save(); render("Répétition enregistrée."); closeCounter();
-      if (!editingCounterId) $("subcounters").scrollTop = $("subcounters").scrollHeight;
+      if (!editingCounterId) showLatestCounters();
     } catch (error) {
       $("counter-error").textContent = error.message;
       if (editingCounterId) $("corrections").open = true;

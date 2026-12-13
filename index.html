@@ -64,10 +64,11 @@
         <section id="counter-view" aria-label="Tricoter">
           <div class="session-total">
             <strong>Rangs tricotés</strong>
+            <span id="counter-range" hidden></span>
             <b id="total-rows">0</b>
             <button id="add-counter" type="button" aria-label="Ajouter un sous-compteur"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
           </div>
-          <div id="subcounters" aria-label="Sous-compteurs"></div>
+          <div id="subcounters" role="region" aria-label="Sous-compteurs"></div>
           <p id="milestone" class="milestone" role="status" aria-live="polite"></p>
           <div class="row-controls">
             <button id="undo-row" class="secondary-button" type="button" aria-label="Annuler un rang" aria-describedby="undo-help"><svg viewBox="0 0 24 24"><path d="M4 10h10a5 5 0 010 10h-4M9 5l-5 5 5 5"/></svg></button>
