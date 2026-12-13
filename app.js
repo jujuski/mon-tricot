@@ -310,8 +310,9 @@ if (typeof document !== "undefined") (() => {
   let fileBusy = false;
   const rowGuard = M.createRowGuard();
   let cooldownTimeout;
-  let readerURL = null, readerFileKey = "", readerPage = null, readerOwner = null, readerSourceKey = "";
+  let readerURL = null, readerFileKey = "", readerOwner = null, readerSourceKey = "";
   let readerRequest = 0;
+  const viewer = PatternReader.create();
   let celebrationReadyAt = 0;
   const documentStore = MonTricotDocuments.createStore();
   const activeProject = () => state.projects.find((project) => project.id === state.activeId);
@@ -482,6 +483,7 @@ if (typeof document !== "undefined") (() => {
       const candidate = M.validateState(state);
       M.removePatternFile(candidate.projects.find((project) => project.id === state.activeId), file.id);
       persistCandidate(candidate); render(); renderDocuments();
+      PatternReader.forget(file.id);
       await documentStore.remove([file.id]);
       $("document-status").textContent = "Document retiré.";
     } catch (error) { $("document-status").textContent = error.message; }
@@ -517,23 +519,15 @@ if (typeof document !== "undefined") (() => {
 
   function clearReaderFile() {
     readerRequest += 1;
-    readerFileKey = ""; readerPage = null;
-    $("reader-pdf").removeAttribute("src");
-    $("reader-image").removeAttribute("src");
+    readerFileKey = "";
+    viewer.clear();
     $("reader-open-file").removeAttribute("href");
     if (readerURL) URL.revokeObjectURL(readerURL);
     readerURL = null;
   }
-  function setPDFPage() {
-    const page = activeProject()?.reading.page;
-    if (readerURL && page !== readerPage) {
-      readerPage = page;
-      $("reader-pdf").src = `${readerURL}#page=${page}&view=FitH&toolbar=0`;
-    }
-  }
   async function loadReaderFile(project, file) {
     const key = `${project.id}:${file.id}`;
-    if (readerFileKey === key) { if (file.type === "application/pdf") setPDFPage(); return; }
+    if (readerFileKey === key) return;
     clearReaderFile(); readerFileKey = key;
     const request = ++readerRequest;
     $("reader-status").textContent = "Chargement du patron…";
@@ -543,15 +537,32 @@ if (typeof document !== "undefined") (() => {
       if (!blob) throw new Error("Document introuvable sur cet appareil. Ajoutez-le à nouveau dans « Préparer le patron ».");
       readerURL = URL.createObjectURL(blob);
       $("reader-open-file").href = readerURL;
-      if (file.type === "application/pdf") setPDFPage();
-      else {
-        $("reader-image").alt = file.name;
-        $("reader-image").src = readerURL;
-      }
-      $("reader-status").textContent = "";
+      await viewer.open(file, blob, readerURL, project.reading);
+      if (request === readerRequest) $("reader-status").textContent = "";
     } catch (error) {
-      if (request === readerRequest) { readerFileKey = ""; $("reader-status").textContent = error.message; }
+      if (request === readerRequest) {
+        $("reader-status").textContent = readerURL ? "Lecture impossible. Essayez le lien d’ouverture ci-dessous." : error.message;
+      }
     }
+  }
+  function renderMiniCounters(project) {
+    const strip = $("reader-counters");
+    strip.hidden = !project.counters.length || !(project.reading.fileId || project.pattern.notes.trim());
+    if (strip.hidden) return;
+    const left = strip.scrollLeft;
+    strip.replaceChildren(...project.counters.map(item => {
+      const due = item.notice && item.status === "active";
+      const label = item.status === "finished" ? "✓ Terminé" :
+        (item.status === "paused" ? "Ⅱ " : due ? "✦ " : "") + item.currentRows + " / " + item.frequency;
+      const chip = button("", "reader-chip" + (due ? " due" : ""), () => openCounter(item),
+        item.name + ", " + label + ", " + item.completedSeries + " séries terminées, réglages");
+      const bar = element("div", "progress"), fill = element("div", "progress-fill");
+      fill.style.width = (item.status === "finished" ? 100 : 100 * item.currentRows / item.frequency) + "%";
+      bar.append(fill);
+      chip.append(element("span", "", item.name), element("strong", "", label), bar);
+      return chip;
+    }));
+    strip.scrollLeft = left;
   }
   function renderReader() {
     const project = activeProject();
@@ -561,7 +572,7 @@ if (typeof document !== "undefined") (() => {
     }
     const reading = project.reading;
     const file = project.pattern.files.find((item) => item.id === reading.fileId);
-    const pdf = file?.type === "application/pdf";
+    renderMiniCounters(project);
     const lines = M.patternLines(project);
     $("reader-title").textContent = project.pattern.title || "Mon patron";
     const sourceKey = JSON.stringify(project.pattern.files.map(({id,name}) => [id,name]));
@@ -585,19 +596,12 @@ if (typeof document !== "undefined") (() => {
       $("step-progress-fill").style.width = `${(reading.line + 1) / lines.length * 100}%`;
     }
     $("reader-file").hidden = !file;
-    $("reader-image-wrap").hidden = !file || pdf;
-    $("reader-pdf").hidden = !pdf;
-    $("reader-page-controls").hidden = !pdf;
-    $("reader-marker-controls").hidden = !file || pdf;
+    $("reader-marker-controls").hidden = !file || !reading.showMarker;
     $("reader-fallback").hidden = !file;
-    $("reader-page").value = reading.page;
-    $("previous-page").disabled = reading.page === 1;
-    $("next-page").disabled = reading.page === 9999;
-    $("show-reading-marker").checked = reading.showMarker;
+    $("show-reading-marker").setAttribute("aria-pressed", String(reading.showMarker));
     $("reading-marker").value = reading.marker;
-    $("reading-marker").disabled = !reading.showMarker;
     $("reader-marker").hidden = !reading.showMarker;
-    $("reader-marker").style.top = `${reading.marker}%`;
+    $("reader-marker").style.setProperty("--position", reading.marker + "%");
     if (document.activeElement !== $("reading-note") || readerOwner !== project.id) $("reading-note").value = reading.note;
     readerOwner = project.id;
     if (file) void loadReaderFile(project, file);
@@ -618,15 +622,11 @@ if (typeof document !== "undefined") (() => {
   };
   $("reading-note").addEventListener("input", saveReadingNote);
   $("reading-note").addEventListener("change", saveReadingNote);
-  $("reader-page").addEventListener("change", (event) => updateReading({ page: event.target.valueAsNumber }));
-  $("previous-page").addEventListener("click", () => updateReading({ page: activeProject().reading.page - 1 }));
-  $("next-page").addEventListener("click", () => updateReading({ page: activeProject().reading.page + 1 }));
   $("previous-step").addEventListener("click", () => updateReading({ line: activeProject().reading.line - 1 }));
   $("next-step").addEventListener("click", () => updateReading({ line: activeProject().reading.line + 1 }));
-  $("show-reading-marker").addEventListener("change", (event) => updateReading({ showMarker: event.target.checked }));
-  $("reading-marker").addEventListener("input", (event) => { $("reader-marker").style.top = `${event.target.value}%`; });
+  $("show-reading-marker").addEventListener("click", () => updateReading({ showMarker: !activeProject().reading.showMarker }));
+  $("reading-marker").addEventListener("input", (event) => { $("reader-marker").style.setProperty("--position", event.target.value + "%"); });
   $("reading-marker").addEventListener("change", (event) => updateReading({ marker: event.target.valueAsNumber }));
-  $("reader-image").addEventListener("error", () => { if (readerURL) $("reader-status").textContent = "Cette image ne peut pas être affichée. Essayez de l’ajouter à nouveau."; });
   $("edit-inline-pattern").addEventListener("click", () => { selectTab("pattern"); $("pattern-title").focus(); });
 
   function renderQuickRows(project) {
@@ -734,6 +734,9 @@ if (typeof document !== "undefined") (() => {
   }
   function render(message = "") {
     const project = activeProject();
+    // Une alerte au-dessus du patron peut modifier la hauteur des cartes.
+    const anchor = $("reader-file").getBoundingClientRect();
+    const keepReader = readerFileKey && anchor.bottom > 0 && anchor.top < window.innerHeight - 120;
     if (!project) { currentView = "home"; activeTab = "counters"; patternOwner = null; }
     $("home-view").hidden = currentView !== "home";
     $("empty-state").hidden = state.projects.length > 0;
@@ -761,7 +764,11 @@ if (typeof document !== "undefined") (() => {
     $("subcounters").replaceChildren(...project.counters.map(counterCard));
     $("no-counters").hidden = project.counters.length > 0;
     if (currentView === "project" && activeTab === "pattern" && patternOwner !== project.id) renderPattern();
-    renderReader(); renderCelebration();
+    renderReader();
+    if (keepReader && readerFileKey && !$("reader-file").hidden) {
+      window.scrollBy(0, $("reader-file").getBoundingClientRect().top - anchor.top);
+    }
+    renderCelebration();
   }
   function openProject(edit) {
     editingProject = edit;
@@ -799,7 +806,7 @@ if (typeof document !== "undefined") (() => {
     if (!input.value.trim() || !Number.isSafeInteger(value)) throw new Error("Saisissez des nombres entiers valides, sans décimales.");
     return value;
   };
-  function closeCounter() { $("counter-dialog").close(); $("add-counter").focus(); }
+  function closeCounter() { $("counter-dialog").close(); $("add-counter").focus({preventScroll:true}); }
   $("new-project").addEventListener("click", () => openProject(false));
   $("first-project").addEventListener("click", () => openProject(false));
   $("edit-project").addEventListener("click", () => openProject(true));
@@ -839,6 +846,7 @@ if (typeof document !== "undefined") (() => {
       state = candidate; storageWarning = "";
       currentView = "home"; activeTab = "counters"; patternOwner = null;
       render("Ouvrage supprimé."); $("project-dialog").close(); $("new-project").focus();
+      project.pattern.files.forEach(file => PatternReader.forget(file.id));
       void documentStore.remove(project.pattern.files.map((file) => file.id)).catch(() => {});
     } catch { $("project-error").textContent = "Suppression impossible : l’enregistrement local est indisponible. L’ouvrage est conservé."; }
   });

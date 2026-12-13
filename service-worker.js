@@ -1,11 +1,31 @@
 "use strict";
 
 // Changer VERSION pour chaque livraison qui modifie une ressource de APP_SHELL.
-const VERSION = "2026-12-12.12";
+const VERSION = "2026-12-13.4";
 const CACHE_PREFIX = `mon-tricot:${encodeURIComponent(self.registration.scope)}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
 const APP_SHELL = [
-  "./", "./index.html", "./style.css", "./pwa.js", "./documents.js", "./app.js",
+  "./", "./index.html", "./style.css", "./pwa.js", "./documents.js", "./reader.js", "./app.js",
+  "./vendor/pdfjs/pdf.min.mjs",
+  "./vendor/pdfjs/pdf.worker.min.mjs",
+  "./vendor/pdfjs/standard_fonts/FoxitDingbats.pfb",
+  "./vendor/pdfjs/standard_fonts/FoxitFixed.pfb",
+  "./vendor/pdfjs/standard_fonts/FoxitFixedBold.pfb",
+  "./vendor/pdfjs/standard_fonts/FoxitFixedBoldItalic.pfb",
+  "./vendor/pdfjs/standard_fonts/FoxitFixedItalic.pfb",
+  "./vendor/pdfjs/standard_fonts/FoxitSerif.pfb",
+  "./vendor/pdfjs/standard_fonts/FoxitSerifBold.pfb",
+  "./vendor/pdfjs/standard_fonts/FoxitSerifBoldItalic.pfb",
+  "./vendor/pdfjs/standard_fonts/FoxitSerifItalic.pfb",
+  "./vendor/pdfjs/standard_fonts/FoxitSymbol.pfb",
+  "./vendor/pdfjs/standard_fonts/LiberationSans-Bold.ttf",
+  "./vendor/pdfjs/standard_fonts/LiberationSans-BoldItalic.ttf",
+  "./vendor/pdfjs/standard_fonts/LiberationSans-Italic.ttf",
+  "./vendor/pdfjs/standard_fonts/LiberationSans-Regular.ttf",
+  "./vendor/pdfjs/wasm/jbig2.wasm",
+  "./vendor/pdfjs/wasm/openjpeg.wasm",
+  "./vendor/pdfjs/wasm/openjpeg_nowasm_fallback.js",
+  "./vendor/pdfjs/wasm/qcms_bg.wasm",
   "./manifest.webmanifest", "./icons/icon.svg", "./icons/icon-192.png",
   "./icons/icon-512.png", "./icons/icon-maskable-512.png",
   "./icons/apple-touch-icon.png", "./icons/favicon-32.png", "./icons/favicon.ico"

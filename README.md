@@ -1,7 +1,7 @@
 # Mon Tricot
 
 Application de suivi des ouvrages de tricot en HTML, CSS et JavaScript natif.
-Gratuite, sans dépendance externe à l’exécution, sans serveur distant et sans suivi.
+Gratuite, sans serveur distant et sans suivi. PDF.js est inclus localement.
 La publication sur GitHub Pages reste manuelle.
 
 ## Essayer localement
@@ -83,22 +83,29 @@ Trois types de repères restent indépendants des rangs :
 - Une note « Où j’en suis » pour noter la partie de l’ouvrage ou une étape.
 - Dans les explications, un repère avance ou recule d’une ligne non vide à la fois.
   Chaque ligne est affichée comme une étape, sans interpréter le patron.
-- Sur une image, une ligne de repère se place avec un curseur. Pour le PDF,
-  un numéro de page est conservé et transmis au lecteur natif du navigateur.
+- Sur un document, « Surligner » affiche une bande jaune translucide.
+  Le curseur monte ou descend la bande. Le document défile sous cette bande.
+
+Les jauges compactes au-dessus du patron restent accessibles pendant la lecture.
+Faire glisser la rangée de jauges pour voir les suivantes. Toucher une jauge pour
+ouvrir ses réglages. Sous le patron, les boutons − et + changent le zoom de 100 à 400 % par pas de
+25 points. Toucher le pourcentage pour revenir à la largeur du cadre.
 
 Ajouter un PDF ou une image PNG/JPG/WebP : 15 Mo par fichier, 10 documents par
 ouvrage. Le format est contrôlé à partir de sa signature. Les fichiers restent en
 IndexedDB, sans serveur ; leurs métadonnées et repères sont en localStorage.
 Leur conservation est indépendante du cache de l’application.
 
-Les images s’affichent directement dans la page. Les PDF sont intégrés via le
-lecteur natif : le rendu, le zoom et la prise en compte du numéro de page dépendent
-du navigateur. Dans le navigateur intégré utilisé pour les essais, le cadre PDF
-reste blanc ; ce parcours n’est donc pas validé visuellement sur iPhone.
+Les PDF et images conservent leur position et leur zoom par fichier. Les pages
+du PDF défilent à la suite et seules celles proches de la zone visible sont rendues.
+Le premier affichage reprend l’ancien numéro de page si disponible.
+
+Le dossier `vendor/pdfjs` contient PDF.js 5.6.205 (Mozilla, licence Apache 2.0),
+sa version de compatibilité, son worker, les polices standard et les décodeurs
+avec leurs licences. Le service worker met ces fichiers en cache hors ligne.
+Aucun envoi du patron à Mozilla. Les PDF protégés par mot de passe et certains
+jeux de caractères nécessitant des tables CMap externes peuvent poser problème.
 La rubrique « Problème d’affichage du document ? » propose une ouverture de secours.
-Pour une lecture dans la page sur un navigateur sans lecteur PDF intégré, ajouter
-des images des pages ou les explications dans les notes. Aucune bibliothèque PDF
-externe n’a été ajoutée.
 
 Le patron n’est pas analysé automatiquement. Les étapes et repères ne changent pas
 avec « +1 rang » ou l’annulation ; l’utilisateur indique lui-même où il en est.
@@ -174,8 +181,8 @@ indisponible. Elle ne remplace pas un essai sur iPhone physique.
 
 ## Fichiers à publier manuellement
 
-À la racine du dépôt : `index.html`, `style.css`, `app.js`, `pwa.js`, `documents.js`,
-`manifest.webmanifest`, `service-worker.js` et le dossier `icons` complet.
+À la racine du dépôt : `index.html`, `style.css`, `app.js`, `pwa.js`, `documents.js`, `reader.js`,
+`manifest.webmanifest`, `service-worker.js` et les dossiers `icons` et `vendor` complets.
 Les fichiers de tests, la documentation et les scripts sont réservés au développement.
 
 ## Icônes et vérifications
@@ -187,7 +194,7 @@ Dessin original dans `icons/icon.svg`. PNG 192/512, maskable 512, Apple Touch Ic
 swift -module-cache-path /tmp/mon-tricot-swift-cache scripts/generate-icons.swift
 ```
 
-La suite comprend 86 tests, dont 15 pour la séance visuelle, les repères, les
+La suite comprend 90 tests, dont 4 pour le lecteur et son cache et 15 pour la séance visuelle, les repères, les
 confirmations et la protection des appuis, ainsi que les 71 scénarios précédents.
 Les tests de transfert JSON retiré ont été remplacés par des contrôles de
 persistance locale et d’absence des commandes de transfert.

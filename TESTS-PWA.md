@@ -157,3 +157,23 @@ Les scénarios de confirmation/rechargement/annulation ont été adaptés à un 
 complet ; 86 tests passent. Les essais navigateur décrits plus haut précèdent cette
 correction de déclenchement. Le patron est placé sous tous les compteurs ;
 l’ordre du document HTML a été vérifié avant publication.
+
+## Lecteur du 13 décembre 2026
+
+- Tests automatisés du zoom centré sur le surligneur, des positions distinctes par
+  fichier et des changements rapides de document.
+- Chrome local à 320 et 390 px de large, sur une image de test. Vérification de la
+  largeur à 100 %, du zoom à 150 %, du surligneur à 36 %, de trois jauges à 1/8,
+  du maintien du défilement après +1 et de la reprise hors ligne.
+- Sur iPhone physique, essayer un long patron en mode installé, le déplacement au
+  doigt, le passage entre les pages, un retour après verrouillage et VoiceOver.
+
+### PDF.js intégré
+
+Le lecteur continu remplace l’ancien cadre PDF natif. Chrome local, PDF de test
+de deux pages, largeurs 320 et 390 px. Vérification du rendu de la deuxième page
+à 150 %, du maintien de la position après ajout d’un rang, puis du rechargement
+hors ligne avec reprise du zoom et du repère. Retour à 100 % et contrôle du contenu
+des deux pages visibles ensemble à la jonction. Le test du cache sous /mon-tricot/
+compare chaque ressource locale de PDF.js à sa copie hors ligne.
+Le test sur un véritable iPhone reste à réaliser.

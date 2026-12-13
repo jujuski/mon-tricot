@@ -168,20 +168,31 @@ body.counter-screen .app { padding-bottom:calc(145px + env(safe-area-inset-botto
 .reader-empty { color:var(--muted); text-align:center; font-size:13px; line-height:1.6; padding:24px 12px; border:1px dashed #cbd6c5; border-radius:16px; }
 .reader-notes { padding:18px; border-radius:16px; background:#f0f3e8; margin-top:10px; }
 #reader-instruction { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font-size:17px; line-height:1.7; max-height:40svh; overflow-y:auto; }
-.reader-step-nav,.reader-page-controls { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:16px; }
+.reader-step-nav { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:16px; }
 .reader-step-nav .progress { flex:1; }
 .reader-arrow { min-width:44px; min-height:44px; border:1px solid #d5dfcf; border-radius:13px; background:#fffefa; color:var(--sage); font-size:22px; }
-.reader-file { position:relative; margin-top:10px; background:#eef1e8; border:1px solid var(--line); border-radius:14px; max-height:55svh; overflow:auto; overscroll-behavior:contain; }
-.reader-image-wrap { position:relative; line-height:0; }
-#reader-image { display:block; width:100%; height:auto; }
-#reader-pdf { display:block; border:0; width:100%; height:55svh; min-height:240px; background:white; }
-.reader-marker { position:absolute; left:0; right:0; height:25px; transform:translateY(-50%); background:#e9bb5850; border-top:2px solid #a87b31; border-bottom:1px solid #a87b31; pointer-events:none; }
-.reader-page-controls { margin-top:10px; }
-.reader-page-controls label { display:flex; align-items:center; gap:8px; margin:0; font-size:12px; }
-#reader-page { max-width:80px; min-height:44px; padding:8px; text-align:center; }
-#reader-marker-controls { margin-top:10px; }
-#reader-marker-controls .toggle-label { font-size:12px; }
-#reading-marker { min-height:44px; padding:0; accent-color:var(--sage); background:transparent; border:0; }
+#reader-file,#reader-counters { margin-inline:-14px; }
+#reader-counters { display:flex; gap:6px; overflow-x:auto; padding:4px 2px; position:sticky; top:env(safe-area-inset-top,0px); background:#fffefa; z-index:1; }
+.reader-chip { flex:1 0 94px; min-width:0; max-width:160px; padding:9px 5px; background:#edf2ea; color:var(--ink); border:0; border-radius:12px; font-size:12px; }
+.reader-chip span,.reader-chip strong { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.reader-chip strong { margin:4px 0; font-size:20px; font-variant-numeric:tabular-nums; }
+.reader-chip.due { background:#ffedc5; }
+.reader-chip .progress { height:6px; background:#fff; }
+.reader-tools { display:flex; align-items:center; gap:4px; padding:4px 0 0; }
+.reader-tools button { min-width:44px; height:40px; border:0; border-radius:10px; background:#eff3ea; color:var(--sage); font-weight:650; font-size:21px; }
+#zoom-fit,#show-reading-marker { font-size:13px; padding:0 10px; }
+#show-reading-marker { margin-left:auto; }
+#show-reading-marker[aria-pressed=true] { background:#ffea82; color:#4e4110; }
+.reader-frame { position:relative; border-radius:10px; overflow:hidden; background:#e9ede5; }
+#reader-scroll { height:clamp(180px,calc(100svh - 320px - env(safe-area-inset-bottom) - env(safe-area-inset-top)),680px); overflow:auto; overflow-anchor:none; }
+#reader-pages { position:relative; }
+#reader-pages img { display:block; width:100%; height:auto; }
+.reader-page { position:relative; background:white; overflow:hidden; }
+.reader-page + .reader-page { border-top:1px solid #d6ddd4; }
+.reader-page canvas { display:block; position:absolute; inset:0; width:100%; height:100%; }
+.reader-marker { position:absolute; left:0; right:0; height:21px; top:clamp(11px,var(--position),100% - 11px); transform:translateY(-50%); background:rgba(255,224,0,.42); mix-blend-mode:multiply; pointer-events:none; }
+#reader-marker-controls { display:flex; align-items:center; gap:10px; padding:0 8px; color:var(--sage); }
+#reading-marker { min-width:0; min-height:34px; height:34px; margin:0; padding:0; accent-color:var(--sage); background:transparent; border:0; }
 .reading-note-label { font-size:12px; color:var(--muted); margin:14px 0 7px; }
 #reading-note { font-size:14px; min-height:46px; }
 #reader-status:empty { display:none; }

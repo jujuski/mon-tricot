@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="style.css">
     <script src="pwa.js" defer></script>
     <script src="documents.js" defer></script>
+    <script src="reader.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -71,13 +72,26 @@
           <div class="section-heading"><h2 id="reader-title">Mon patron</h2><button id="edit-inline-pattern" class="text-button" type="button" aria-label="Ajouter ou modifier le patron">✎ Modifier</button></div>
           <label class="sr-only" for="reader-source">Document à afficher</label><select id="reader-source"></select>
           <p id="reader-empty" class="reader-empty">Ajoutez votre patron ici, et gardez vos rangs sous les yeux.</p>
+          <div id="reader-counters" aria-label="Mes répétitions" hidden></div>
           <div id="reader-notes" class="reader-notes" hidden><p id="reader-step-label" class="eyebrow"></p><p id="reader-instruction"></p><div class="reader-step-nav"><button id="previous-step" class="reader-arrow" type="button" aria-label="Étape précédente">←</button><div id="step-progress" class="progress" role="progressbar" aria-label="Repère dans les notes"><div id="step-progress-fill" class="progress-fill"></div></div><button id="next-step" class="reader-arrow" type="button" aria-label="Étape suivante">→</button></div></div>
-          <div id="reader-file" class="reader-file" hidden><div id="reader-image-wrap" class="reader-image-wrap" hidden><img id="reader-image" alt=""><div id="reader-marker" class="reader-marker" hidden aria-hidden="true"></div></div><iframe id="reader-pdf" title="Patron PDF dans la page" hidden></iframe></div>
-          <div id="reader-page-controls" class="reader-page-controls" hidden><button id="previous-page" class="reader-arrow" type="button" aria-label="Page précédente du PDF">←</button><label for="reader-page">Page <input id="reader-page" type="number" min="1" max="9999" step="1" inputmode="numeric"></label><button id="next-page" class="reader-arrow" type="button" aria-label="Page suivante du PDF">→</button></div>
-          <div id="reader-marker-controls" hidden><label class="toggle-label" for="show-reading-marker"><span>Ligne de repère</span><input id="show-reading-marker" type="checkbox"></label><label class="sr-only" for="reading-marker">Position de la ligne de repère sur l’image</label><input id="reading-marker" type="range" min="0" max="100" step="1"></div>
+          <div id="reader-file" hidden>
+            <div class="reader-frame">
+              <div id="reader-scroll" tabindex="0" role="region" aria-label="Patron à faire défiler"><div id="reader-pages"></div></div>
+              <div id="reader-marker" class="reader-marker" hidden aria-hidden="true"></div>
+            </div>
+            <div class="reader-tools">
+              <button id="zoom-out" type="button" aria-label="Réduire le zoom">−</button>
+              <button id="zoom-fit" type="button" aria-label="Ajuster à la largeur">100 %</button>
+              <button id="zoom-in" type="button" aria-label="Agrandir">+</button>
+              <button id="show-reading-marker" type="button" aria-pressed="false">Surligner</button>
+            </div>
+            <div id="reader-marker-controls" hidden>
+              <span aria-hidden="true">↑</span><input id="reading-marker" aria-label="Hauteur du surligneur" type="range" min="0" max="100" step="1"><span aria-hidden="true">↓</span>
+            </div>
+          </div>
           <label class="reading-note-label" for="reading-note">📍 Où j’en suis</label><input id="reading-note" maxlength="300" placeholder="Ex. : manche droite, étape 3" autocomplete="off">
           <p id="reader-status" class="form-error" role="status" aria-live="polite"></p>
-          <details id="reader-fallback" hidden><summary>Problème d’affichage du document ?</summary><p class="field-help">L’affichage PDF dépend du lecteur de votre navigateur. Vous pouvez aussi ajouter des images des pages pour les suivre ici.</p><a id="reader-open-file" target="_blank" rel="noopener noreferrer" class="document-link">Ouvrir le document dans le lecteur ↗</a></details>
+          <details id="reader-fallback" hidden><summary>Problème d’affichage du document ?</summary><a id="reader-open-file" target="_blank" rel="noopener noreferrer" class="document-link">Ouvrir le document dans le lecteur ↗</a></details>
         </section>
         </section>
         <section id="pattern-view" role="tabpanel" aria-labelledby="tab-pattern" hidden>

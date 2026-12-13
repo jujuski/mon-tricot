@@ -187,7 +187,7 @@ test("service worker : précache complet, activation et navigation/rechargement 
     const response=await sw.dispatch("fetch",{request:{url,method:"GET",mode:"navigate"}});
     assert.match(await response.text(),/Mon Tricot/);
   }
-  for(const resource of ["app.js","pwa.js","style.css","manifest.webmanifest","icons/apple-touch-icon.png"]) {
+  for(const resource of ["app.js","pwa.js","reader.js","style.css","manifest.webmanifest","icons/apple-touch-icon.png"]) {
     const response=await sw.dispatch("fetch",{request:{url:scope+resource,method:"GET",mode:"same-origin"}});
     assert.ok(response.ok);
   }
@@ -247,4 +247,21 @@ test("wake lock : retour visible avant la résolution d’une ancienne acquisiti
   const current=sentinel(); resolvers[1](current); await new Promise(setImmediate);
   assert.equal(statuses.at(-1),"on"); assert.equal(current.released,false);
   await wake.setEnabled(false); assert.equal(current.released,true);
+});
+
+test("PDF.js : moteur, worker, polices et décodeurs disponibles hors connexion sous /mon-tricot/", async () => {
+  const sw = worker();
+  await sw.dispatch("install");
+  await sw.dispatch("activate");
+  sw.setOnline(false);
+  const base = "vendor/pdfjs/";
+  const files = fs.readdirSync(path.join(root, base), {recursive:true})
+    .filter(name => /\.(mjs|js|wasm|ttf|pfb)$/.test(name));
+  assert.ok(files.includes("pdf.min.mjs") && files.includes("pdf.worker.min.mjs"));
+  for (const name of files) {
+    const url = new URL(base + name, scope).href;
+    const response = await sw.dispatch("fetch", {request:{url, method:"GET", mode:"cors"}});
+    assert.ok(response?.ok, name);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), fs.readFileSync(path.join(root,base,name)));
+  }
 });
