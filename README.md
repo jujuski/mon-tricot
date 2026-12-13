@@ -88,7 +88,11 @@ Trois types de repères restent indépendants des rangs :
 - Dans les explications, un repère avance ou recule d’une ligne non vide à la fois.
   Chaque ligne est affichée comme une étape, sans interpréter le patron.
 - Sur un document, « Surligner » affiche une bande jaune translucide.
-  Le curseur monte ou descend la bande. Le document défile sous cette bande.
+  Le curseur choisit une ligne dans la zone visible du PDF ou de l’image.
+  Le repère reste fixé à cette ligne pendant le défilement et le zoom. Quand
+  elle sort du cadre, « Mon repère » permet de revenir à la ligne enregistrée.
+  La réouverture du document revient automatiquement au repère. Désactiver
+  « Surligner » efface ce repère et rétablit la reprise au dernier défilement.
 
 Les jauges compactes au-dessus du patron restent accessibles pendant la lecture.
 Faire défiler verticalement la liste pour voir les suivantes. Toucher une ligne pour
@@ -174,7 +178,15 @@ Pour préparer une nouvelle version :
 3. Exécuter `node --test tests/*.test.js` et vérifier la version localement.
 4. Après publication manuelle, rechercher puis activer la mise à jour dans les paramètres.
 
-La nouvelle version attend l’accord de l’utilisateur. Un téléchargement incomplet
+L’application vérifie les mises à jour au lancement, au retour au premier plan
+et au rétablissement de la connexion. Le téléchargement se fait en arrière-plan.
+Une fois le téléchargement terminé, un bandeau sur l’accueil propose « Mettre à jour »
+ou « Plus tard ». Le report masque le bandeau pour cette session. Les paramètres
+restent accessibles pour lancer la mise à jour. Aucun rechargement forcé pendant
+le tricot. Le navigateur peut activer une version en attente après fermeture de
+toutes les fenêtres de l’application.
+
+Un téléchargement incomplet
 conserve l’ancienne version. Le nettoyage ne concerne que les anciens caches de ce
 scope : ni localStorage ni IndexedDB ne sont effacés par les mises à jour.
 
@@ -197,7 +209,7 @@ Dessin original dans `icons/icon.svg`. PNG 192/512, maskable 512, Apple Touch Ic
 swift -module-cache-path /tmp/mon-tricot-swift-cache scripts/generate-icons.swift
 ```
 
-La suite comprend 90 tests, dont 4 pour le lecteur et son cache et 15 pour la séance visuelle, les repères, les
+La suite comprend 94 tests, dont 8 pour le lecteur et son cache et 15 pour la séance visuelle, les repères, les
 confirmations et la protection des appuis, ainsi que les 71 scénarios précédents.
 Les tests de transfert JSON retiré ont été remplacés par des contrôles de
 persistance locale et d’absence des commandes de transfert.

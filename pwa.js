@@ -66,6 +66,8 @@ const MonTricotPWA = (() => {
     let registration = null;
     let reloadRequested = false;
     let reloadAvailable = false;
+    let dismissed = null;
+    const observed = new WeakSet();
     let installationObserved = false;
     let previousController = navigator.serviceWorker?.controller;
     const displayMode = window.matchMedia("(display-mode: standalone)");
@@ -127,16 +129,45 @@ const MonTricotPWA = (() => {
     });
     document.addEventListener("visibilitychange", () => {
       void wake.visibilityChanged();
-      if (document.visibilityState === "visible" && navigator.onLine) void registration?.update().catch(() => {});
+      if (document.visibilityState === "visible") checkInBackground();
     });
     window.addEventListener("pagehide", () => wake.pageHidden());
     window.addEventListener("pageshow", () => { void wake.pageShown(); });
 
+    function checkInBackground() {
+      if (navigator.onLine && registration && !registration.installing && !registration.waiting) {
+        void registration.update().catch(() => {});
+      }
+    }
+    window.addEventListener("online", checkInBackground);
+
+    function availableVersion() {
+      return (registration?.active && registration.waiting) ||
+        (reloadAvailable && navigator.serviceWorker.controller);
+    }
     function showUpdate() {
-      $("apply-update").hidden = !registration?.waiting && !reloadAvailable;
+      const version = availableVersion();
+      $("update-banner").hidden = !version || version === dismissed;
+      $("apply-update").hidden = !version;
       if (registration?.waiting) status("update-status", "Une nouvelle version est prête. Vos ouvrages seront conservés.");
       else if (reloadAvailable) status("update-status", "Une nouvelle version a été activée dans une autre fenêtre. Rechargez pour en profiter ; vos ouvrages seront conservés.");
       else status("update-status", registration?.installing ? "Préparation de l’application…" : "Votre version est à jour.");
+    }
+    function observeDownload() {
+      const worker = registration.installing;
+      if (!worker || observed.has(worker)) return;
+      observed.add(worker);
+      worker.addEventListener("statechange", () => {
+        if (worker.state === "installed") showUpdate();
+        if (worker.state === "redundant") {
+          showUpdate();
+          status("update-status", "Téléchargement incomplet. Réessayez en ligne.");
+        }
+      });
+    }
+    function updateMessage(message) {
+      status("banner-status", message);
+      status("update-status", message);
     }
     async function registerWorker() {
       if (!("serviceWorker" in navigator) || !window.isSecureContext) {
@@ -153,19 +184,15 @@ const MonTricotPWA = (() => {
           reloadRequested = false;
           // Une autre fenêtre peut avoir modifié les données pendant l'activation.
           if (flush()) window.location.reload();
-          else status("update-status", "Version activée. Exportez vos ouvrages avant de recharger : l’enregistrement local est indisponible.");
+          else updateMessage("Enregistrement impossible. Gardez cette fenêtre ouverte pour préserver vos modifications.");
         }
       });
       try {
         registration = await navigator.serviceWorker.register("./service-worker.js", { scope: "./", updateViaCache: "none" });
         showUpdate();
-        registration.addEventListener("updatefound", () => {
-          const worker = registration.installing;
-          worker?.addEventListener("statechange", () => {
-            if (worker.state === "installed") showUpdate();
-            if (worker.state === "redundant") status("update-status", "Téléchargement incomplet. La version précédente reste disponible ; réessayez en ligne.");
-          });
-        });
+        registration.addEventListener("updatefound", observeDownload);
+        observeDownload();
+        checkInBackground();
         await navigator.serviceWorker.ready;
         showUpdate();
         status("offline-status", "Disponible hors connexion. Vous pouvez fermer puis rouvrir Mon Tricot.");
@@ -184,13 +211,23 @@ const MonTricotPWA = (() => {
       } catch { status("update-status", "Vérification impossible hors connexion. Votre version actuelle est conservée."); }
       finally { $("check-update").disabled = false; }
     });
-    $("apply-update").addEventListener("click", () => {
-      if (!registration?.waiting && !reloadAvailable) { showUpdate(); return; }
-      if (!flush()) { status("update-status", "Exportez vos ouvrages avant la mise à jour : l’enregistrement local est indisponible."); return; }
+    function applyUpdate() {
+      if (reloadRequested) return;
+      if (!availableVersion()) { showUpdate(); return; }
+      if (!flush()) {
+        updateMessage("Mise à jour suspendue. Impossible d’enregistrer vos ouvrages. Gardez cette fenêtre ouverte.");
+        return;
+      }
       if (!registration?.waiting) { window.location.reload(); return; }
       reloadRequested = true;
-      status("update-status", "Activation de la nouvelle version…");
+      updateMessage("Mise à jour en cours…");
       registration.waiting.postMessage({ type: "ACTIVATE_UPDATE" });
+    }
+    $("apply-update").addEventListener("click", applyUpdate);
+    $("banner-apply").addEventListener("click", applyUpdate);
+    $("banner-later").addEventListener("click", () => {
+      dismissed = availableVersion();
+      $("update-banner").hidden = true;
     });
     void registerWorker();
   }

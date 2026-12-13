@@ -8,7 +8,15 @@ const PatternReader = (() => {
     try {
       const p = JSON.parse(localStorage.getItem(key(id)));
       if (p && Number.isInteger(p.zoom) && p.zoom >= 100 && p.zoom <= 400 &&
-          Number.isFinite(p.x) && Number.isFinite(p.y)) return {zoom:p.zoom, x:clamp(p.x), y:clamp(p.y)};
+          Number.isFinite(p.x) && Number.isFinite(p.y)) {
+        const result = {zoom:p.zoom, x:clamp(p.x), y:clamp(p.y)};
+        const mark = p.mark;
+        if (mark === null) result.mark = null;
+        else if (mark && [mark.x, mark.y, mark.offset].every(n => Number.isFinite(n) && n >= 0 && n <= 1)) {
+          result.mark = {x:mark.x, y:mark.y, offset:mark.offset};
+        }
+        return result;
+      }
     } catch { /* La lecture reste possible sans stockage. */ }
     return null;
   }
@@ -104,7 +112,64 @@ const PatternReader = (() => {
 
   function create() {
     const view = $("reader-scroll"), pages = $("reader-pages");
+    const content = $("reader-content"), marker = $("reader-marker");
+    const slider = $("reading-marker"), back = $("return-marker");
     let session, timeout, pinch;
+
+    // Un repère appartient au document. Seul un geste explicite le déplace.
+    function markerHeight() {
+      return session.mark.y * pages.offsetHeight - view.scrollTop;
+    }
+    function syncSlider() {
+      if (!session?.mark || !view.clientHeight) return;
+      const ratio = markerHeight() / view.clientHeight;
+      slider.value = Math.round(clamp(ratio) * 100);
+      back.hidden = ratio >= 0 && ratio <= 1;
+    }
+    function showMarker(enabled) {
+      marker.hidden = !enabled;
+      $("reader-marker-controls").hidden = !enabled;
+      $("show-reading-marker").setAttribute("aria-pressed", String(enabled));
+      back.hidden = true;
+    }
+    function placeMarker(offset) {
+      if (!session?.ready || !pages.offsetHeight) return;
+      const dy = Math.min(view.clientHeight - 11, Math.max(11, offset * view.clientHeight));
+      session.mark = {
+        x:clamp(view.scrollLeft / pages.offsetWidth),
+        y:clamp((view.scrollTop + dy) / pages.offsetHeight),
+        offset
+      };
+      marker.style.setProperty("--position", session.mark.y * 100 + "%");
+      back.hidden = true;
+      track();
+    }
+    function returnToMarker() {
+      if (!session?.mark) return;
+      const mark = session.mark;
+      marker.style.setProperty("--position", mark.y * 100 + "%");
+      const dy = Math.min(view.clientHeight - 11, Math.max(11, mark.offset * view.clientHeight));
+      view.scrollTo(mark.x * pages.offsetWidth, mark.y * pages.offsetHeight - dy);
+      track();
+    }
+    back.onclick = returnToMarker;
+    $("show-reading-marker").onclick = () => {
+      if (!session?.ready) return;
+      showMarker(!session.mark);
+      if (session.mark) {
+        session.mark = null;
+        track();
+      } else {
+        placeMarker(session.initialOffset);
+      }
+      save();
+    };
+    slider.oninput = () => {
+      if (!session?.mark) return;
+      session.initialOffset = slider.valueAsNumber / 100;
+      placeMarker(session.initialOffset);
+    };
+    slider.onchange = save;
     function save() {
       clearTimeout(timeout);
       if (!session?.ready) return;
@@ -113,7 +178,8 @@ const PatternReader = (() => {
     }
     function track() {
       if (!session?.ready || !view.clientWidth) return;
-      session.position = {zoom:session.zoom, x:view.scrollLeft/pages.offsetWidth, y:view.scrollTop/pages.offsetHeight};
+      syncSlider();
+      session.position = {mark:session.mark, zoom:session.zoom, x:view.scrollLeft/pages.offsetWidth, y:view.scrollTop/pages.offsetHeight};
       clearTimeout(timeout);
       timeout = setTimeout(save, 180);
     }
@@ -124,13 +190,14 @@ const PatternReader = (() => {
       pinch = null;
       last?.dispose?.();
       pages.replaceChildren();
-      pages.style.width = "100%";
+      showMarker(false);
+      content.style.width = "100%";
       view.scrollTo(0,0);
     }
     function resize(zoom) {
       zoom = Math.max(100, Math.min(400, Math.round(zoom)));
       session.zoom = zoom;
-      pages.style.width = zoom + "%";
+      content.style.width = zoom + "%";
       $("zoom-fit").textContent = zoom + " %";
       $("zoom-out").disabled = zoom <= 100;
       $("zoom-in").disabled = zoom >= 400;
@@ -138,8 +205,8 @@ const PatternReader = (() => {
     function zoomTo(zoom) {
       if (!session?.ready) return;
       // Conserver le même passage sous le surligneur pendant le zoom.
-      const marker = $("reader-marker");
-      const dy = marker.hidden ? view.clientHeight / 2 : marker.offsetTop;
+      const height = session.mark ? markerHeight() : -1;
+      const dy = height >= 0 && height <= view.clientHeight ? height : view.clientHeight / 2;
       const dx = view.clientWidth / 2;
       const x = (view.scrollLeft + dx) / pages.offsetWidth;
       const y = (view.scrollTop + dy) / pages.offsetHeight;
@@ -194,7 +261,11 @@ const PatternReader = (() => {
     document.addEventListener("visibilitychange", save);
     async function open(file, blob, url, reading) {
       const saved = preferences(file.id);
-      const current = session = {id:file.id, ready:false};
+      const legacy = saved?.mark === undefined && reading.showMarker;
+      const current = session = {id:file.id, ready:false, mark:saved?.mark ?? null,
+        initialOffset:saved?.mark?.offset ?? (reading.marker ?? 35) / 100};
+      showMarker(Boolean(current.mark || legacy));
+      marker.hidden = true;
       resize(saved?.zoom ?? 100);
       if (file.type === "application/pdf") {
         await showPDF(blob, view, pages, current, () => session === current);
@@ -207,10 +278,16 @@ const PatternReader = (() => {
         pages.replaceChildren(image);
       }
       if (session !== current) return;
+      // Mesurer le cadre à sa hauteur définitive, sans le message de chargement.
+      $("reader-status").textContent = "";
       const start = pages.children[Math.min(reading.page, pages.childElementCount)-1];
       view.scrollTo(saved ? saved.x * pages.offsetWidth : 0, saved ? saved.y * pages.offsetHeight : start?.offsetTop || 0);
       current.ready = true;
-      track();
+      if (current.mark || legacy) {
+        marker.hidden = false;
+        if (current.mark) returnToMarker();
+        else placeMarker(current.initialOffset);
+      } else track();
     }
     return {open,clear};
   }

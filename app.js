@@ -578,12 +578,7 @@ if (typeof document !== "undefined") (() => {
       $("step-progress-fill").style.width = `${(reading.line + 1) / lines.length * 100}%`;
     }
     $("reader-file").hidden = !file;
-    $("reader-marker-controls").hidden = !file || !reading.showMarker;
     $("reader-fallback").hidden = !file;
-    $("show-reading-marker").setAttribute("aria-pressed", String(reading.showMarker));
-    $("reading-marker").value = reading.marker;
-    $("reader-marker").hidden = !reading.showMarker;
-    $("reader-marker").style.setProperty("--position", reading.marker + "%");
     if (document.activeElement !== $("reading-note") || readerOwner !== project.id) $("reading-note").value = reading.note;
     readerOwner = project.id;
     if (file) void loadReaderFile(project, file);
@@ -606,9 +601,6 @@ if (typeof document !== "undefined") (() => {
   $("reading-note").addEventListener("change", saveReadingNote);
   $("previous-step").addEventListener("click", () => updateReading({ line: activeProject().reading.line - 1 }));
   $("next-step").addEventListener("click", () => updateReading({ line: activeProject().reading.line + 1 }));
-  $("show-reading-marker").addEventListener("click", () => updateReading({ showMarker: !activeProject().reading.showMarker }));
-  $("reading-marker").addEventListener("input", (event) => { $("reader-marker").style.setProperty("--position", event.target.value + "%"); });
-  $("reading-marker").addEventListener("change", (event) => updateReading({ marker: event.target.valueAsNumber }));
   $("edit-inline-pattern").addEventListener("click", () => { selectTab("pattern"); $("pattern-title").focus(); });
 
   function renderRowButton() {

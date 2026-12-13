@@ -31,6 +31,13 @@
 
       <p id="app-notice" class="app-notice" role="status" aria-live="polite"></p>
       <section id="home-view" aria-labelledby="home-title">
+        <aside id="update-banner" aria-label="Mise à jour de Mon Tricot" hidden>
+          <strong id="banner-status" role="status">Une mise à jour est prête</strong>
+          <div>
+            <button type="button" class="new-project-button" id="banner-apply">Mettre à jour</button>
+            <button type="button" class="text-button" id="banner-later">Plus tard</button>
+          </div>
+        </aside>
         <div class="home-intro"><p class="eyebrow">VOTRE ATELIER DE TRICOT</p><h2 id="home-title">De belles idées.<br>Un rang à la fois.</h2><p>Retrouvez le fil de vos créations.</p></div>
         <div class="section-heading projects-heading"><div><h2>Mes ouvrages <span id="project-count" class="count-badge">0</span></h2></div><button id="new-project" class="new-project-button" type="button">＋ Nouveau</button></div>
         <div id="project-grid" class="project-grid"></div>
@@ -75,8 +82,12 @@
           <div id="reader-notes" class="reader-notes" hidden><p id="reader-step-label" class="eyebrow"></p><p id="reader-instruction"></p><div class="reader-step-nav"><button id="previous-step" class="reader-arrow" type="button" aria-label="Étape précédente">←</button><div id="step-progress" class="progress" role="progressbar" aria-label="Repère dans les notes"><div id="step-progress-fill" class="progress-fill"></div></div><button id="next-step" class="reader-arrow" type="button" aria-label="Étape suivante">→</button></div></div>
           <div id="reader-file" hidden>
             <div class="reader-frame">
-              <div id="reader-scroll" tabindex="0" role="region" aria-label="Patron à faire défiler"><div id="reader-pages"></div></div>
-              <div id="reader-marker" class="reader-marker" hidden aria-hidden="true"></div>
+              <div id="reader-scroll" tabindex="0" role="region" aria-label="Patron à faire défiler">
+                <div id="reader-content">
+                  <div id="reader-pages"></div>
+                  <div id="reader-marker" class="reader-marker" hidden aria-hidden="true"></div>
+                </div>
+              </div>
             </div>
             <div class="reader-tools">
               <button id="zoom-out" type="button" aria-label="Réduire le zoom">−</button>
@@ -86,6 +97,7 @@
             </div>
             <div id="reader-marker-controls" hidden>
               <span aria-hidden="true">↑</span><input id="reading-marker" aria-label="Hauteur du surligneur" type="range" min="0" max="100" step="1"><span aria-hidden="true">↓</span>
+              <button id="return-marker" type="button" hidden>Mon repère</button>
             </div>
           </div>
 

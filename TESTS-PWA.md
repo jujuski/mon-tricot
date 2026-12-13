@@ -191,3 +191,11 @@ Chrome en émulation mobile, projet de test uniquement.
   du total et de la deuxième ligne après rechargement.
 - À vérifier sur iPhone physique dans Safari et depuis l’écran d’accueil, notamment
   les gestes à proximité du bord et le double toucher.
+
+## Bandeau de mise à jour
+
+Essai local dans Chrome avec deux versions successives et un ouvrage fictif.
+Première installation sans bandeau, détection au retour du réseau pendant une
+séance, annonce sur l’accueil, report et disponibilité dans les paramètres.
+Après rechargement, activation depuis le bandeau et vérification du nouveau cache
+et du nombre de rangs. Refaire le parcours sur iPhone installé.
