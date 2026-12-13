@@ -403,20 +403,22 @@ if (typeof document !== "undefined") (() => {
   function selectTab(tab) {
     if (tab === activeTab) return;
     if (!leavePattern()) return;
-    activeTab = tab; render(); $("tab-" + tab).focus();
+    activeTab = tab; render(); window.scrollTo(0, 0); $("project-name").focus({preventScroll:true});
   }
   $("back-home").addEventListener("click", () => {
-    if (!leavePattern()) return;
+    if (activeTab === "pattern") return selectTab("counters");
     currentView = "home"; syncTimer(); render(); window.scrollTo({ top: 0, behavior: "auto" }); $("new-project").focus({ preventScroll: true });
   });
-  for (const tab of ["counters", "pattern"]) {
-    $("tab-" + tab).addEventListener("click", () => selectTab(tab));
-    $("tab-" + tab).addEventListener("keydown", (event) => {
-      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-      event.preventDefault();
-      selectTab(event.key === "Home" ? "counters" : event.key === "End" ? "pattern" : tab === "counters" ? "pattern" : "counters");
-    });
-  }
+  const menu = $("session-menu");
+  $("open-session").addEventListener("click", () => menu.showModal());
+  $("close-session").addEventListener("click", () => menu.close());
+  menu.addEventListener("click", event => {
+    if (event.target.closest("button")) menu.close();
+  }, true);
+  $("session-settings").addEventListener("click", () => $("open-settings").click());
+  $("menu-add").addEventListener("click", () => openCounter());
+  $("tab-pattern").addEventListener("click", () => selectTab("pattern"));
+  $("tab-counters").addEventListener("click", () => selectTab("counters"));
   function renderPattern() {
     const project = activeProject();
     if (!project) return;
@@ -541,37 +543,9 @@ if (typeof document !== "undefined") (() => {
       if (request === readerRequest) $("reader-status").textContent = "";
     } catch (error) {
       if (request === readerRequest) {
-        $("reader-status").textContent = readerURL ? "Lecture impossible. Essayez le lien d’ouverture ci-dessous." : error.message;
+        $("reader-status").textContent = readerURL ? "Lecture impossible. Ouvrez le document depuis le menu •••." : error.message;
       }
     }
-  }
-  // Observer les cartes d’origine, indépendamment du défilement interne du patron.
-  // Garder la hauteur du bandeau évite de décaler la ligne en cours de lecture.
-  const cardsObserver = new IntersectionObserver(entries => {
-    const cards = entries[entries.length - 1];
-    $("reader-counters").classList.toggle("cards-above",
-      !cards.isIntersecting && cards.boundingClientRect.bottom <= 0);
-  });
-  cardsObserver.observe($("subcounters"));
-
-  function renderMiniCounters(project) {
-    const strip = $("reader-counters");
-    strip.hidden = !project.counters.length || !(project.reading.fileId || project.pattern.notes.trim());
-    if (strip.hidden) return;
-    const left = strip.scrollLeft;
-    strip.replaceChildren(...project.counters.map(item => {
-      const due = item.notice && item.status === "active";
-      const label = item.status === "finished" ? "✓ Terminé" :
-        (item.status === "paused" ? "Ⅱ " : due ? "✦ " : "") + item.currentRows + " / " + item.frequency;
-      const chip = button("", "reader-chip" + (due ? " due" : ""), () => openCounter(item),
-        item.name + ", " + label + ", " + item.completedSeries + " séries terminées, réglages");
-      const bar = element("div", "progress"), fill = element("div", "progress-fill");
-      fill.style.width = (item.status === "finished" ? 100 : 100 * item.currentRows / item.frequency) + "%";
-      bar.append(fill);
-      chip.append(element("span", "", item.name), element("strong", "", label), bar);
-      return chip;
-    }));
-    strip.scrollLeft = left;
   }
   function renderReader() {
     const project = activeProject();
@@ -581,7 +555,6 @@ if (typeof document !== "undefined") (() => {
     }
     const reading = project.reading;
     const file = project.pattern.files.find((item) => item.id === reading.fileId);
-    renderMiniCounters(project);
     const lines = M.patternLines(project);
     $("reader-title").textContent = project.pattern.title || "Mon patron";
     const sourceKey = JSON.stringify(project.pattern.files.map(({id,name}) => [id,name]));
@@ -638,11 +611,6 @@ if (typeof document !== "undefined") (() => {
   $("reading-marker").addEventListener("change", (event) => updateReading({ marker: event.target.valueAsNumber }));
   $("edit-inline-pattern").addEventListener("click", () => { selectTab("pattern"); $("pattern-title").focus(); });
 
-  function renderQuickRows(project) {
-    $("quick-total").textContent = `${project.totalRows} rang${project.totalRows > 1 ? "s" : ""}`;
-    const next = project.counters.filter((item) => item.status === "active").sort((a,b) => (a.frequency-a.currentRows)-(b.frequency-b.currentRows))[0];
-    $("quick-next").textContent = next ? `✦ dans ${next.frequency - next.currentRows} rang${next.frequency-next.currentRows > 1 ? "s" : ""}` : "";
-  }
   function renderRowButton() {
     const cooling = rowGuard.remaining() > 0;
     $("add-row").disabled = cooling || activeProject()?.totalRows === M.MAX;
@@ -684,44 +652,38 @@ if (typeof document !== "undefined") (() => {
   });
 
   function counterCard(item) {
-    const pending = M.seriesActions(activeProject()).some((action) => action.id === item.id);
-    const card = element("article", `subcounter-card${pending || (item.notice && item.status === "active") ? " celebrate" : ""}${item.status === "paused" ? " is-paused" : ""}`);
-    card.dataset.counterId = item.id; card.setAttribute("aria-label", item.name);
-    const heading = element("div", "section-heading");
-    const title = element("h3", "", item.name);
-    heading.append(title, button("⋯", "text-button counter-settings", () => openCounter(item), `Réglages de ${item.name}`));
-    const body = element("div", "subcounter-body");
-    const progress = element("div", "series-gauge");
-    progress.setAttribute("role", "progressbar");
-    progress.setAttribute("aria-label", `Série de ${item.name}`);
-    progress.setAttribute("aria-valuemin", "0");
-    progress.setAttribute("aria-valuemax", String(item.frequency));
-    progress.setAttribute("aria-valuenow", String(item.currentRows));
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 100 100"); svg.setAttribute("aria-hidden", "true");
-    for (const style of ["gauge-track", "gauge-fill"]) {
-      const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      for (const [key,value] of Object.entries({cx:50,cy:50,r:42,pathLength:100,class:style})) circle.setAttribute(key,String(value));
-      if (style === "gauge-fill") circle.style.strokeDashoffset = String(100 - item.currentRows / item.frequency * 100);
-      svg.append(circle);
+    const due = item.notice && item.status === "active";
+    const card = element("article", "session-counter " + item.status + (due ? " due" : ""));
+    card.dataset.counterId = item.id;
+    const series = item.completedSeries + (item.goal === null ? "" : " / " + item.goal) +
+      (item.completedSeries === 1 && item.goal === null ? " série" : " séries");
+    const settings = button("", "counter-settings", () => openCounter(item),
+      item.name + ", " + item.currentRows + " sur " + item.frequency + ", " + series + ", réglages");
+    const label = element("span", "counter-label", item.name);
+    const detail = due ? "✦ Geste à effectuer" : item.status === "paused" ? "En pause" :
+      item.status === "finished" ? "Terminé" : "";
+    if (detail || item.goal !== null || item.completedSeries) {
+      label.append(element("small", "", [detail, series].filter(Boolean).join(" · ")));
     }
-    const values = element("div", "series-gauge-value");
-    values.append(element("strong", "current-rows", item.currentRows), element("span", "", `/ ${item.frequency}`));
-    progress.append(svg, values);
-    const info = element("div", "series-info");
-    const series = element("p", "series-count");
-    series.append(element("strong", "", `↻ ${item.completedSeries}${item.goal === null ? "" : ` / ${item.goal}`}`), element("span", "", "séries"));
-    series.setAttribute("aria-label", `${item.completedSeries} séries terminées${item.goal === null ? "" : ` sur ${item.goal}`}`);
-    const badge = element("span", `status-badge ${item.status}`, {active:"● Actif",paused:"Ⅱ En pause",finished:"✓ Terminé"}[item.status]);
-    info.append(series, badge); body.append(progress, info); card.append(heading, body);
-    if (item.notice && item.status === "active") card.append(element("p", "repeat-reminder", "✦ Geste à effectuer selon le patron"));
-    const toggle = button(item.status === "active" ? "Ⅱ Pause" : "▶ Reprendre", `pause-button ${item.status === "active" ? "pause-action" : "resume-action"}`, () => {
-      commit(() => M.toggleCounter(activeProject(), item.id));
-      const restored = [...$("subcounters").children].find((node) => node.dataset.counterId === item.id);
-      restored?.querySelector(".pause-button")?.focus({preventScroll:true});
-    }, `${item.status === "active" ? "Mettre en pause" : "Reprendre"} ${item.name}`);
-    if (item.status === "finished" && item.goal !== null && item.completedSeries === item.goal) card.append(element("p", "goal-reached", "✓ Objectif atteint"));
-    else card.append(toggle);
+    const value = element("strong", "", item.currentRows);
+    value.append(element("span", "", " / " + item.frequency));
+    settings.append(label, value);
+    card.append(settings);
+    if (item.status === "finished" && item.goal !== null && item.completedSeries === item.goal) {
+      card.append(element("span", "done-icon", "✓"));
+    } else {
+      const active = item.status === "active";
+      card.append(button(active ? "Ⅱ" : "▶", "pause-button", () => {
+        commit(() => M.toggleCounter(activeProject(), item.id));
+        const restored = [...$("subcounters").children].find(node => node.dataset.counterId === item.id);
+        restored?.querySelector(".pause-button")?.focus({preventScroll:true});
+      }, (active ? "Mettre en pause " : "Reprendre ") + item.name));
+    }
+    const gauge = element("progress", "");
+    gauge.max = item.frequency;
+    gauge.value = item.currentRows;
+    gauge.setAttribute("aria-label", "Série de " + item.name);
+    card.append(gauge);
     return card;
   }
   function renderTimer() {
@@ -735,7 +697,6 @@ if (typeof document !== "undefined") (() => {
     const elapsed = M.elapsedTime(project);
     $("project-time").textContent = M.formatTime(elapsed);
     $("project-time").setAttribute("aria-label", `Temps passé : ${Math.floor(elapsed / 3600000)} heures et ${Math.floor(elapsed / 60000) % 60} minutes`);
-    $("timer-toggle").textContent = running ? "Pause" : "Reprendre";
     $("timer-toggle").setAttribute("aria-label", running ? "Mettre le chrono en pause" : "Reprendre le chrono");
     $("timer-toggle").classList.toggle("is-paused", !running);
     $("timer-state").textContent = running ? "En cours · démarre à l’ouverture de l’ouvrage et s’arrête quand vous le quittez." : timerManuallyPaused ? "En pause manuelle · reprenez le chrono quand vous le souhaitez." : "En pause · reprend au retour dans cet ouvrage.";
@@ -743,9 +704,6 @@ if (typeof document !== "undefined") (() => {
   }
   function render(message = "") {
     const project = activeProject();
-    // Une alerte au-dessus du patron peut modifier la hauteur des cartes.
-    const anchor = $("reader-file").getBoundingClientRect();
-    const keepReader = readerFileKey && anchor.bottom > 0 && anchor.top < window.innerHeight - 120;
     if (!project) { currentView = "home"; activeTab = "counters"; patternOwner = null; }
     $("home-view").hidden = currentView !== "home";
     $("empty-state").hidden = state.projects.length > 0;
@@ -753,10 +711,9 @@ if (typeof document !== "undefined") (() => {
     document.body.classList.toggle("counter-screen", currentView === "project" && activeTab === "counters");
     $("counter-view").hidden = activeTab !== "counters";
     $("pattern-view").hidden = activeTab !== "pattern";
-    for (const tab of ["counters", "pattern"]) {
-      $("tab-" + tab).setAttribute("aria-selected", String(activeTab === tab));
-      $("tab-" + tab).tabIndex = activeTab === tab ? 0 : -1;
-    }
+    $("open-session").hidden = activeTab !== "counters";
+    $("tab-counters").hidden = activeTab === "counters";
+    $("back-home").setAttribute("aria-label", activeTab === "pattern" ? "Retour au tricot" : "Mes ouvrages");
     renderHome();
     $("save-status").textContent = storageWarning || "Sauvegarde automatique · sur cet appareil";
     $("save-status").parentElement.classList.toggle("warning", Boolean(storageWarning));
@@ -769,14 +726,18 @@ if (typeof document !== "undefined") (() => {
     renderTimer();
     $("undo-row").disabled = project.history.length === 0;
     $("undo-help").textContent = project.history.length ? `${project.history.length} ajout${project.history.length > 1 ? "s" : ""} annulable${project.history.length > 1 ? "s" : ""} · 100 derniers au maximum` : "L’annulation sera disponible après le prochain ajout de rang.";
-    renderRowButton(); renderQuickRows(project);
-    $("subcounters").replaceChildren(...project.counters.map(counterCard));
-    $("no-counters").hidden = project.counters.length > 0;
+    renderRowButton();
+    const list = $("subcounters");
+    const previousTop = list.scrollTop;
+    list.replaceChildren(...project.counters.map(counterCard));
+    list.scrollTop = previousTop;
+    // Ne pas manquer les rappels des compteurs hors du cadre.
+    if (!message && list.scrollHeight > list.clientHeight) {
+      const due = project.counters.filter(item => item.notice && item.status === "active");
+      if (due.length) $("milestone").textContent = "✦ Geste à effectuer · " + due.map(item => item.name).join(", ");
+    }
     if (currentView === "project" && activeTab === "pattern" && patternOwner !== project.id) renderPattern();
     renderReader();
-    if (keepReader && readerFileKey && !$("reader-file").hidden) {
-      window.scrollBy(0, $("reader-file").getBoundingClientRect().top - anchor.top);
-    }
     renderCelebration();
   }
   function openProject(edit) {
@@ -871,7 +832,7 @@ if (typeof document !== "undefined") (() => {
       if (editingProject) M.updateProject(activeProject(), { name: candidate.name, yarnBalls });
       else { state.projects.push(candidate); state.activeId = candidate.id; currentView = "project"; activeTab = "counters"; patternOwner = null; }
       if (!editingProject) { timerManuallyPaused = false; syncTimer(); }
-      save(); render(); $("project-dialog").close(); $(activeTab === "pattern" ? "tab-pattern" : "add-row").focus();
+      save(); render(); $("project-dialog").close(); $("add-row").focus();
     } catch (error) { $("project-error").textContent = error.message; }
   });
   $("counter-form").addEventListener("submit", (event) => {
@@ -883,6 +844,7 @@ if (typeof document !== "undefined") (() => {
         M.editCounter(activeProject(), editingCounterId, values);
       } else M.createCounter(activeProject(), values);
       save(); render("Répétition enregistrée."); closeCounter();
+      if (!editingCounterId) $("subcounters").scrollTop = $("subcounters").scrollHeight;
     } catch (error) {
       $("counter-error").textContent = error.message;
       if (editingCounterId) $("corrections").open = true;
@@ -916,7 +878,7 @@ if (typeof document !== "undefined") (() => {
     if (event.key !== "mon-tricot.v2" && event.key !== null) return;
     saveBlocked = false;
     storageWarning = "";
-    $("counter-dialog").close(); $("project-dialog").close();
+    menu.close(); $("counter-dialog").close(); $("project-dialog").close();
     timerManuallyPaused = false;
     state = { version: 5, projects: [], activeId: null };
     currentView = "home"; activeTab = "counters"; patternOwner = null; $("document-dialog").close();

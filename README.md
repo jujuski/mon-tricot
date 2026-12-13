@@ -23,8 +23,10 @@ Ne pas effacer les données du site pour actualiser l’application.
 L’application s’ouvre sur les cartes des ouvrages. Elles affichent le nom, les
 rangs, les pelotes, le temps et la présence d’un patron. Toucher une carte ouvre
 l’ouvrage. « Mes ouvrages » revient à l’accueil. « Nouveau » crée un ouvrage.
-L’onglet « Tricoter » réunit le patron et les compteurs ; « Préparer le patron »
-sert à ajouter et modifier les fichiers et explications.
+La séance réunit les compteurs, le patron et les commandes sur un seul écran.
+Le menu ••• donne accès au patron, au choix du document, aux pelotes et aux réglages.
+Le bouton + à côté du total ajoute un sous-compteur. Le bouton « +1 rang » en bas
+sert à compter. Toucher le nom d’un sous-compteur ouvre ses réglages.
 Le nouveau graphisme conserve le vert sauge, le beige et le blanc ; les commandes
 respectent les safe areas et les zones tactiles du téléphone.
 
@@ -36,7 +38,7 @@ Noms suggérés : Augmentations, Diminutions, Motif, Torsades, Boutonnières et 
 La fréquence vaut 8 par défaut et accepte un entier strictement positif.
 L’objectif facultatif porte sur le nombre total de séries terminées.
 
-Le bouton « +1 rang », fixé en bas de l’onglet Compteurs, avance le total principal
+Le bouton « +1 rang », fixé en bas de l’écran, avance le total principal
 et les sous-compteurs actifs. Ceux en pause ou terminés ne progressent pas.
 Un délai minimum d’une seconde empêche les doubles appuis, y compris au clavier.
 La validation des confettis attend également une seconde pour ne pas prendre un
@@ -48,9 +50,9 @@ Sans objectif de répétitions, aucun confetti n’est déclenché.
 Les actions concernées sont affichées ; toucher l’écran confirme explicitement
 que le geste a été effectué. Rien n’est confirmé automatiquement. Un objectif atteint
 arrête uniquement le sous-compteur concerné. Pause et reprise disposent de boutons
-larges et contrastés, hauts d’au moins 52 pixels.
+larges et contrastés, hauts d’au moins 44 pixels.
 
-Chaque sous-compteur a sa jauge circulaire : elle se remplit selon sa fréquence,
+Chaque sous-compteur a sa jauge horizontale : elle se remplit selon sa fréquence,
 puis repart à zéro à la fin de la série. Le total général reste un simple nombre.
 Les réglages permettent de modifier le nom, la fréquence et l’objectif, ainsi que
 les rangs en cours, les séries terminées et l’état. Le total principal reste
@@ -72,8 +74,7 @@ une nouvelle confirmation. Les confirmations sont conservées sur les 100 dernie
 ## Patron par ouvrage
 
 Le patron apparaît sous le compteur général et tous les sous-compteurs, dans
-« Tricoter », avec le total et les commandes
-fixés en bas. Le sélecteur passe d’un document aux explications, sans changer d’onglet.
+« Tricoter ». Le total reste en haut et les commandes en bas. Le sélecteur du menu ••• passe d’un document aux explications.
 « Préparer le patron » permet d’enregistrer un titre, un lien HTTP/HTTPS, des notes
 et des fichiers. Les champs du formulaire ont un bouton d’enregistrement ; les
 repères de lecture sont, eux, sauvegardés automatiquement.
@@ -87,7 +88,7 @@ Trois types de repères restent indépendants des rangs :
   Le curseur monte ou descend la bande. Le document défile sous cette bande.
 
 Les jauges compactes au-dessus du patron restent accessibles pendant la lecture.
-Faire glisser la rangée de jauges pour voir les suivantes. Toucher une jauge pour
+Faire défiler verticalement la liste pour voir les suivantes. Toucher une ligne pour
 ouvrir ses réglages. Sous le patron, les boutons − et + changent le zoom de 100 à 400 % par pas de
 25 points. Toucher le pourcentage pour revenir à la largeur du cadre.
 
@@ -119,12 +120,10 @@ ouvrages et documents. Le lien web du patron nécessite Internet.
 
 ## Temps, pelotes et suppression
 
-Le chrono est une petite information sous le nom de l’ouvrage, visible dans les
-onglets Tricoter et Préparer le patron. Il démarre automatiquement à l’ouverture de l’ouvrage,
+Le chrono figure à côté du nom de l’ouvrage pendant la séance et la préparation. Il démarre automatiquement à l’ouverture de l’ouvrage,
 s’arrête au retour à l’accueil et reprend lors d’une nouvelle ouverture.
 L’arrière-plan et la fermeture suspendent le chrono ; revenir dans l’ouvrage visible
-le reprend, sauf pause manuelle. Le petit bouton adjacent permet de mettre en pause
-et reprendre sans quitter l’ouvrage. Changer d’onglet ne l’arrête pas.
+le reprend, sauf pause manuelle. Toucher le chrono pour le suspendre ou le reprendre. Préparer le patron ne l’arrête pas.
 
 La durée cumulée est sauvegardée au départ, à l’arrêt et toutes les 10 secondes.
 Les valeurs sauvegardées sont figées pour ne pas compter les heures d’absence après
@@ -132,8 +131,8 @@ un arrêt brutal ; un tel arrêt peut perdre au maximum le temps depuis le derni
 point de sauvegarde (10 secondes normalement). Le temps repose sur l’horloge de
 l’appareil ; une correction de cette horloge peut l’affecter.
 
-Les pelotes se saisissent à la création ou via « Modifier », jusqu’à deux décimales.
-Dans « Modifier », supprimer l’ouvrage demande confirmation et retire ses données
+Les pelotes se saisissent à la création ou via « Pelotes utilisées », jusqu’à deux décimales.
+Dans « Modifier l’ouvrage », supprimer l’ouvrage demande confirmation et retire ses données
 et documents, en conservant les autres ouvrages. Une écriture locale refusée empêche
 la suppression des données. Remettre les rangs à zéro conserve le temps, les pelotes
 et le patron ; le temps a sa propre remise à zéro après confirmation.

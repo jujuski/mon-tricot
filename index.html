@@ -43,36 +43,35 @@
       </section>
 
       <section id="project-panel" hidden aria-labelledby="project-name">
-        <button id="back-home" class="back-button" type="button">← Mes ouvrages</button>
-        <div class="project-heading"><div><p class="eyebrow">SUR MES AIGUILLES</p><h2 id="project-name"></h2></div><button id="edit-project" class="text-button" type="button">Modifier</button></div>
-        <div class="project-clock" aria-label="Temps passé sur cet ouvrage">
-          <span aria-hidden="true">◷</span>
-          <span id="project-time" class="project-time" role="timer" aria-live="off" aria-describedby="timer-state">00:00:00</span>
-          <button id="timer-toggle" class="timer-toggle" type="button" aria-label="Mettre le chrono en pause">Pause</button>
+        <header class="session-bar">
+          <button id="back-home" type="button" aria-label="Mes ouvrages"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <h2 id="project-name" tabindex="-1"></h2>
+          <button id="timer-toggle" type="button" aria-describedby="timer-state">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M10 2h4M12 9v5m6-7 2-2"/></svg>
+            <span id="project-time" role="timer" aria-live="off"></span>
+          </button>
           <span id="timer-state" class="sr-only"></span>
-        </div>
-        <div class="project-tabs" role="tablist" aria-label="Vue de l’ouvrage">
-          <button id="tab-counters" type="button" role="tab" aria-selected="true" aria-controls="counter-view" tabindex="0">Tricoter</button>
-          <button id="tab-pattern" type="button" role="tab" aria-selected="false" aria-controls="pattern-view" tabindex="-1">Préparer le patron</button>
-        </div>
-        <section id="counter-view" role="tabpanel" aria-labelledby="tab-counters">
-        <div class="counter-card main-counter"><span class="main-counter-icon" aria-hidden="true">⌁</span><p class="counter" id="total-rows">0</p><p class="counter-caption">rangs tricotés</p></div>
-        <div class="row-controls">
-          <div class="row-controls-head"><strong id="quick-total">0 rang</strong><span id="quick-next"></span></div>
-          <div class="row-controls-actions"><button id="add-row" class="primary-button add-row" type="button"><span aria-hidden="true">＋</span>1 rang</button><button id="undo-row" class="secondary-button undo-button" type="button" aria-label="Annuler un rang" title="Annuler un rang">↶</button></div>
-          <p id="undo-help" class="sr-only"></p>
-        </div>
-        <p id="milestone" class="milestone" role="status" aria-live="polite" aria-atomic="true"></p>
-        <div class="yarn-summary"><p><strong id="yarn-used">0</strong> pelotes utilisées</p><button id="edit-yarn" class="text-button" type="button" aria-label="Modifier le nombre de pelotes">Modifier</button></div>
-        <div class="subcounters-heading"><h2>Mes répétitions</h2></div>
-        <div id="subcounters"></div>
-        <p id="no-counters" class="field-help">Augmentations, torsades, motifs…</p>
-        <button id="add-counter" class="secondary-button" type="button">＋ Ajouter un sous-compteur</button>
-        <section id="pattern-reader" class="pattern-reader" aria-labelledby="reader-title">
-          <div class="section-heading"><h2 id="reader-title">Mon patron</h2><button id="edit-inline-pattern" class="text-button" type="button" aria-label="Ajouter ou modifier le patron">✎ Modifier</button></div>
-          <label class="sr-only" for="reader-source">Document à afficher</label><select id="reader-source"></select>
-          <p id="reader-empty" class="reader-empty">Ajoutez votre patron ici, et gardez vos rangs sous les yeux.</p>
-          <div id="reader-counters" aria-label="Mes répétitions" hidden></div>
+          <button id="open-session" type="button" aria-label="Options de l’ouvrage" aria-haspopup="dialog">•••</button>
+          <button id="tab-counters" type="button" hidden>Tricoter</button>
+        </header>
+        <section id="counter-view" aria-label="Tricoter">
+          <div class="session-total">
+            <strong>Rangs tricotés</strong>
+            <b id="total-rows">0</b>
+            <button id="add-counter" type="button" aria-label="Ajouter un sous-compteur"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+          </div>
+          <div id="subcounters" aria-label="Sous-compteurs"></div>
+          <p id="milestone" class="milestone" role="status" aria-live="polite"></p>
+          <div class="row-controls">
+            <button id="undo-row" class="secondary-button" type="button" aria-label="Annuler un rang" aria-describedby="undo-help"><svg viewBox="0 0 24 24"><path d="M4 10h10a5 5 0 010 10h-4M9 5l-5 5 5 5"/></svg></button>
+            <button id="add-row" class="primary-button add-row" type="button">＋ 1 rang</button>
+            <p id="undo-help" class="sr-only"></p>
+          </div>
+        <section id="pattern-reader" aria-label="Mon patron">
+          <div id="reader-empty" class="reader-empty">
+            <button id="edit-inline-pattern" class="secondary-button" type="button">＋ Ajouter un patron</button>
+            <p>PDF, image ou explications</p>
+          </div>
           <div id="reader-notes" class="reader-notes" hidden><p id="reader-step-label" class="eyebrow"></p><p id="reader-instruction"></p><div class="reader-step-nav"><button id="previous-step" class="reader-arrow" type="button" aria-label="Étape précédente">←</button><div id="step-progress" class="progress" role="progressbar" aria-label="Repère dans les notes"><div id="step-progress-fill" class="progress-fill"></div></div><button id="next-step" class="reader-arrow" type="button" aria-label="Étape suivante">→</button></div></div>
           <div id="reader-file" hidden>
             <div class="reader-frame">
@@ -89,12 +88,12 @@
               <span aria-hidden="true">↑</span><input id="reading-marker" aria-label="Hauteur du surligneur" type="range" min="0" max="100" step="1"><span aria-hidden="true">↓</span>
             </div>
           </div>
-          <label class="reading-note-label" for="reading-note">📍 Où j’en suis</label><input id="reading-note" maxlength="300" placeholder="Ex. : manche droite, étape 3" autocomplete="off">
+
           <p id="reader-status" class="form-error" role="status" aria-live="polite"></p>
-          <details id="reader-fallback" hidden><summary>Problème d’affichage du document ?</summary><a id="reader-open-file" target="_blank" rel="noopener noreferrer" class="document-link">Ouvrir le document dans le lecteur ↗</a></details>
+
         </section>
         </section>
-        <section id="pattern-view" role="tabpanel" aria-labelledby="tab-pattern" hidden>
+        <section id="pattern-view" aria-label="Préparer le patron" hidden>
           <div class="pattern-intro"><p class="eyebrow">TOUT SOUS LA MAIN</p><h2>Votre patron, à vos côtés.</h2><p>Gardez les explications et vos petits repères au même endroit.</p></div>
           <form id="pattern-form" class="pattern-card" novalidate>
             <label for="pattern-title">Nom du patron <span class="optional">(facultatif)</span></label>
@@ -122,6 +121,18 @@
       <footer><span class="local-dot" aria-hidden="true"></span><span id="save-status" role="status">Vos ouvrages restent sur cet appareil.</span></footer>
     </main>
 
+    <dialog id="session-menu" aria-labelledby="session-title">
+      <div class="dialog-heading"><h2 id="session-title">Mon ouvrage</h2><button class="close-button" id="close-session" type="button" aria-label="Fermer">×</button></div>
+      <button id="edit-project" type="button">Modifier l’ouvrage</button>
+      <button id="edit-yarn" type="button">Pelotes utilisées <b id="yarn-used"></b></button>
+      <button id="menu-add" type="button">Ajouter un sous-compteur</button>
+      <button id="tab-pattern" type="button">Préparer le patron</button>
+      <button id="session-settings" type="button">Paramètres de l’application</button>
+      <h3 id="reader-title">Mon patron</h3>
+      <label class="sr-only" for="reader-source">Document à afficher</label><select id="reader-source"></select>
+      <label class="reading-note-label" for="reading-note">📍 Où j’en suis</label><input id="reading-note" maxlength="300" placeholder="Ex. : manche droite, étape 3" autocomplete="off">
+      <details id="reader-fallback" hidden><summary>Problème d’affichage du document ?</summary><a id="reader-open-file" target="_blank" rel="noopener noreferrer" class="document-link">Ouvrir le document dans le lecteur ↗</a></details>
+    </dialog>
     <dialog id="celebration-dialog" class="celebration-dialog" aria-labelledby="celebration-title" aria-describedby="celebration-instruction">
       <div id="confetti" class="confetti" aria-hidden="true"></div>
       <div class="celebration-card"><span class="celebration-symbol" aria-hidden="true">✦</span><p class="eyebrow">BRAVO, OBJECTIF ATTEINT !</p><h2 id="celebration-title">Série complète !</h2><div id="celebration-actions"></div><p id="celebration-instruction">Réalisez le geste prévu par votre patron, puis touchez l’écran pour le confirmer.</p><button id="confirm-series" type="button" class="primary-button">✓ C’est fait</button><p class="celebration-tap">Toucher n’importe où confirme le geste</p></div>
