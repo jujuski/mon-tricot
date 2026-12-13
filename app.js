@@ -545,6 +545,15 @@ if (typeof document !== "undefined") (() => {
       }
     }
   }
+  // Observer les cartes d’origine, indépendamment du défilement interne du patron.
+  // Garder la hauteur du bandeau évite de décaler la ligne en cours de lecture.
+  const cardsObserver = new IntersectionObserver(entries => {
+    const cards = entries[entries.length - 1];
+    $("reader-counters").classList.toggle("cards-above",
+      !cards.isIntersecting && cards.boundingClientRect.bottom <= 0);
+  });
+  cardsObserver.observe($("subcounters"));
+
   function renderMiniCounters(project) {
     const strip = $("reader-counters");
     strip.hidden = !project.counters.length || !(project.reading.fileId || project.pattern.notes.trim());

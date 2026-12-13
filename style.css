@@ -173,6 +173,7 @@ body.counter-screen .app { padding-bottom:calc(145px + env(safe-area-inset-botto
 .reader-arrow { min-width:44px; min-height:44px; border:1px solid #d5dfcf; border-radius:13px; background:#fffefa; color:var(--sage); font-size:22px; }
 #reader-file,#reader-counters { margin-inline:-14px; }
 #reader-counters { display:flex; gap:6px; overflow-x:auto; padding:4px 2px; position:sticky; top:env(safe-area-inset-top,0px); background:#fffefa; z-index:1; }
+#reader-counters:not(.cards-above) { visibility:hidden; }
 .reader-chip { flex:1 0 94px; min-width:0; max-width:160px; padding:9px 5px; background:#edf2ea; color:var(--ink); border:0; border-radius:12px; font-size:12px; }
 .reader-chip span,.reader-chip strong { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .reader-chip strong { margin:4px 0; font-size:20px; font-variant-numeric:tabular-nums; }
