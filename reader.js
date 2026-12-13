@@ -104,7 +104,7 @@ const PatternReader = (() => {
 
   function create() {
     const view = $("reader-scroll"), pages = $("reader-pages");
-    let session, timeout;
+    let session, timeout, pinch;
     function save() {
       clearTimeout(timeout);
       if (!session?.ready) return;
@@ -121,12 +121,14 @@ const PatternReader = (() => {
       save();
       const last = session;
       session = null;
+      pinch = null;
       last?.dispose?.();
       pages.replaceChildren();
       pages.style.width = "100%";
       view.scrollTo(0,0);
     }
     function resize(zoom) {
+      zoom = Math.max(100, Math.min(400, Math.round(zoom)));
       session.zoom = zoom;
       pages.style.width = zoom + "%";
       $("zoom-fit").textContent = zoom + " %";
@@ -145,6 +147,45 @@ const PatternReader = (() => {
       view.scrollTo(x * pages.offsetWidth - dx, y * pages.offsetHeight - dy);
       track();
     }
+    // Safari peut émettre des gestes de zoom distincts des événements tactiles.
+    for (const type of ["gesturestart", "gesturechange"]) {
+      document.addEventListener(type, event => event.preventDefault(), {passive:false});
+    }
+    function fingers(touches) {
+      const [a,b] = touches;
+      const rect = view.getBoundingClientRect();
+      return {
+        x:(a.clientX + b.clientX)/2 - rect.left,
+        y:(a.clientY + b.clientY)/2 - rect.top,
+        distance:Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+      };
+    }
+    document.addEventListener("touchstart", event => {
+      pinch = null;
+      if (event.touches.length < 2) return;
+      if (event.cancelable) event.preventDefault();
+      if (!session?.ready || event.touches.length !== 2 ||
+          !Array.from(event.touches).every(touch => view.contains(touch.target))) return;
+      const point = fingers(event.touches);
+      if (!point.distance) return;
+      pinch = {
+        distance:point.distance, zoom:session.zoom,
+        x:(view.scrollLeft + point.x)/pages.offsetWidth,
+        y:(view.scrollTop + point.y)/pages.offsetHeight
+      };
+    }, {passive:false});
+    view.addEventListener("touchmove", event => {
+      if (!pinch || event.touches.length !== 2) return;
+      if (event.cancelable) event.preventDefault();
+      // Le point du patron entre les deux doigts reste sous leur centre.
+      const point = fingers(event.touches);
+      resize(pinch.zoom * point.distance / pinch.distance);
+      view.scrollTo(pinch.x * pages.offsetWidth - point.x, pinch.y * pages.offsetHeight - point.y);
+      track();
+    }, {passive:false});
+    function endPinch() { pinch = null; }
+    document.addEventListener("touchend", endPinch);
+    document.addEventListener("touchcancel", endPinch);
     $("zoom-fit").onclick = () => zoomTo(100);
     $("zoom-out").onclick = () => session && zoomTo(session.zoom - 25);
     $("zoom-in").onclick = () => session && zoomTo(session.zoom + 25);

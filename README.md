@@ -27,6 +27,9 @@ La séance réunit les compteurs, le patron et les commandes sur un seul écran.
 Le menu ••• donne accès au patron, au choix du document, aux pelotes et aux réglages.
 Le bouton + à côté du total ajoute un sous-compteur. Le bouton « +1 rang » en bas
 sert à compter. Toucher le nom d’un sous-compteur ouvre ses réglages.
+Glisser sa ligne vers la droite révèle « Modifier », vers la gauche « Supprimer ».
+La suppression nécessite une confirmation et efface l’historique d’annulation
+de cet ouvrage. Le total de rangs et les autres sous-compteurs sont conservés.
 Le nouveau graphisme conserve le vert sauge, le beige et le blanc ; les commandes
 respectent les safe areas et les zones tactiles du téléphone.
 
@@ -90,7 +93,8 @@ Trois types de repères restent indépendants des rangs :
 Les jauges compactes au-dessus du patron restent accessibles pendant la lecture.
 Faire défiler verticalement la liste pour voir les suivantes. Toucher une ligne pour
 ouvrir ses réglages. Sous le patron, les boutons − et + changent le zoom de 100 à 400 % par pas de
-25 points. Toucher le pourcentage pour revenir à la largeur du cadre.
+25 points. Sur écran tactile, écarter ou rapprocher deux doigts sur une image
+ou un PDF ajuste uniquement le zoom du document. Toucher le pourcentage pour revenir à la largeur du cadre.
 
 Ajouter un PDF ou une image PNG/JPG/WebP : 15 Mo par fichier, 10 documents par
 ouvrage. Le format est contrôlé à partir de sa signature. Les fichiers restent en

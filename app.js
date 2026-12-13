@@ -651,10 +651,91 @@ if (typeof document !== "undefined") (() => {
     } catch { $("celebration-instruction").textContent = "Confirmation non enregistrée. Vérifiez le stockage de cet appareil, puis touchez l’écran pour réessayer."; }
   });
 
+  function removeCounter(id) {
+    const project = activeProject();
+    const item = project.counters.find(counter => counter.id === id);
+    if (!item || !window.confirm(`Supprimer « ${item.name} » ? Le total des rangs et les autres sous-compteurs seront conservés. Cette action est définitive et efface l’historique d’annulation de cet ouvrage.`)) return;
+    commit(() => M.deleteCounter(project, id), "Sous-compteur supprimé.");
+    if ($("counter-dialog").open) closeCounter();
+  }
+
+  function closeSwipes(except) {
+    for (const card of $("subcounters").querySelectorAll("[data-swipe]")) {
+      if (card !== except) delete card.dataset.swipe;
+    }
+  }
+  document.addEventListener("pointerdown", event => closeSwipes(event.target.closest(".session-counter")));
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") closeSwipes();
+  });
+
+  function attachSwipe(card, row, item) {
+    const edit = button("Modifier", "swipe-edit", () => {
+      closeSwipes();
+      openCounter(item);
+    }, "Modifier " + item.name);
+    const remove = button("Supprimer", "swipe-delete", () => {
+      closeSwipes();
+      removeCounter(item.id);
+    }, "Supprimer " + item.name);
+    function addIcon(action, path) {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("aria-hidden", "true");
+      const shape = document.createElementNS(svg.namespaceURI, "path");
+      shape.setAttribute("d", path);
+      svg.append(shape);
+      action.prepend(svg);
+    }
+    addIcon(edit, "M14 5l5 5M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15z");
+    addIcon(remove, "M3 6h18M9 6V3h6v3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14M10 10v7m4-7v7");
+    card.append(edit, remove, row);
+    let start, drag, origin, width;
+    function cancel() {
+      start = drag = null;
+      card.classList.remove("dragging");
+      card.style.removeProperty("--slide");
+    }
+    row.addEventListener("touchstart", event => {
+      cancel();
+      if (event.touches.length === 1) start = event.touches[0];
+    }, {passive:true});
+    row.addEventListener("touchmove", event => {
+      if (!start || event.touches.length !== 1) return cancel();
+      const dx = event.touches[0].clientX - start.clientX;
+      const dy = event.touches[0].clientY - start.clientY;
+      if (drag == null) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 9) return;
+        if (Math.abs(dx) < 1.3 * Math.abs(dy)) return cancel();
+        width = edit.offsetWidth;
+        origin = card.dataset.swipe === "edit" ? width : card.dataset.swipe === "delete" ? -width : 0;
+        card.classList.add("dragging");
+      }
+      if (event.cancelable) event.preventDefault();
+      drag = Math.max(-width, Math.min(width, origin + dx));
+      card.dataset.swipe = drag > 0 ? "edit" : "delete";
+      card.style.setProperty("--slide", drag + "px");
+    }, {passive:false});
+    row.addEventListener("touchend", event => {
+      if (drag != null) {
+        if (event.cancelable) event.preventDefault();
+        if (Math.abs(drag) < width / 2) delete card.dataset.swipe;
+      }
+      cancel();
+    }, {passive:false});
+    row.addEventListener("touchcancel", () => { cancel(); closeSwipes(); });
+    row.addEventListener("click", event => {
+      if (!card.dataset.swipe) return;
+      event.stopPropagation();
+      closeSwipes();
+    }, true);
+  }
+
   function counterCard(item) {
     const due = item.notice && item.status === "active";
     const card = element("article", "session-counter " + item.status + (due ? " due" : ""));
     card.dataset.counterId = item.id;
+    const row = element("div", "counter-face");
     const series = item.completedSeries + (item.goal === null ? "" : " / " + item.goal) +
       (item.completedSeries === 1 && item.goal === null ? " série" : " séries");
     const settings = button("", "counter-settings", () => openCounter(item),
@@ -668,12 +749,12 @@ if (typeof document !== "undefined") (() => {
     const value = element("strong", "", item.currentRows);
     value.append(element("span", "", " / " + item.frequency));
     settings.append(label, value);
-    card.append(settings);
+    row.append(settings);
     if (item.status === "finished" && item.goal !== null && item.completedSeries === item.goal) {
-      card.append(element("span", "done-icon", "✓"));
+      row.append(element("span", "done-icon", "✓"));
     } else {
       const active = item.status === "active";
-      card.append(button(active ? "Ⅱ" : "▶", "pause-button", () => {
+      row.append(button(active ? "Ⅱ" : "▶", "pause-button", () => {
         commit(() => M.toggleCounter(activeProject(), item.id));
         const restored = [...$("subcounters").children].find(node => node.dataset.counterId === item.id);
         restored?.querySelector(".pause-button")?.focus({preventScroll:true});
@@ -683,7 +764,8 @@ if (typeof document !== "undefined") (() => {
     gauge.max = item.frequency;
     gauge.value = item.currentRows;
     gauge.setAttribute("aria-label", "Série de " + item.name);
-    card.append(gauge);
+    row.append(gauge);
+    attachSwipe(card, row, item);
     return card;
   }
   function renderTimer() {
@@ -865,10 +947,7 @@ if (typeof document !== "undefined") (() => {
     if (!window.confirm("Réinitialiser ce sous-compteur et le réactiver ? Le total de l’ouvrage sera conservé. L’historique d’annulation sera effacé.")) return;
     commit(() => M.resetCounter(activeProject(), editingCounterId), "Sous-compteur réinitialisé."); closeCounter();
   });
-  $("delete-counter").addEventListener("click", () => {
-    if (!window.confirm("Supprimer ce sous-compteur ? Le total de l’ouvrage sera conservé. Cette action est définitive et efface l’historique d’annulation.")) return;
-    commit(() => M.deleteCounter(activeProject(), editingCounterId), "Sous-compteur supprimé."); closeCounter();
-  });
+  $("delete-counter").addEventListener("click", () => removeCounter(editingCounterId));
   $("reset-project").addEventListener("click", () => {
     if (!window.confirm(`Remettre les rangs et séries de « ${activeProject().name} » à zéro et réactiver ses sous-compteurs ? Le temps, les pelotes et les réglages sont conservés. Cette action est définitive.`)) return;
     commit(() => M.resetProject(activeProject()), "Ouvrage réinitialisé."); $("project-dialog").close();

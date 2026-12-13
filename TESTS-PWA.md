@@ -177,3 +177,17 @@ hors ligne avec reprise du zoom et du repère. Retour à 100 % et contrôle du c
 des deux pages visibles ensemble à la jonction. Le test du cache sous /mon-tricot/
 compare chaque ressource locale de PDF.js à sa copie hors ligne.
 Le test sur un véritable iPhone reste à réaliser.
+
+
+## Gestes tactiles de la séance
+
+Chrome en émulation mobile, projet de test uniquement.
+
+- Pincer sur les compteurs laisse la page à 100 %. Écarter les doigts sur le PDF
+  ou une image agrandit le document à 200 % sans modifier la taille du cadre.
+  Le défilement à un doigt et les boutons de zoom restent utilisables.
+- Vérifier les glissements gauche et droite, un geste court, le défilement vertical,
+  le retour aux réglages, le refus puis la confirmation de suppression, le maintien
+  du total et de la deuxième ligne après rechargement.
+- À vérifier sur iPhone physique dans Safari et depuis l’écran d’accueil, notamment
+  les gestes à proximité du bord et le double toucher.

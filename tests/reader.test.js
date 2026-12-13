@@ -5,7 +5,8 @@ const vm = require("node:vm");
 const fs = require("node:fs");
 
 function setup() {
-  const data = new Map(), nodes = {};
+  const data = new Map(), nodes = {}, handlers = {};
+  const listen = (type,fn) => {handlers[type]=fn;};
   const get = id => nodes[id] ??= { style:{setProperty(){}}, addEventListener(){} };
   const pages = get("reader-pages");
   Object.assign(pages,{ children:[], replaceChildren(...items){this.children=items;} });
@@ -15,18 +16,18 @@ function setup() {
     childElementCount:{get:()=>pages.children.length}
   });
   const view = get("reader-scroll");
-  Object.assign(view,{clientWidth:300,clientHeight:400,scrollLeft:0,scrollTop:0,
+  Object.assign(view,{addEventListener:listen,contains:target=>target===pages,getBoundingClientRect:()=>({left:10,top:200}),clientWidth:300,clientHeight:400,scrollLeft:0,scrollTop:0,
     scrollTo(x,y){this.scrollLeft=Math.max(0,x); this.scrollTop=Math.max(0,y);}
   });
   get("reader-marker").offsetTop=120;
   const reader = vm.runInNewContext(fs.readFileSync(require.resolve("../reader.js"),"utf8")+"\nPatternReader",{
     localStorage:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},
-    window:{addEventListener(){}},document:{getElementById:get,addEventListener(){}},
+    window:{addEventListener(){}},document:{getElementById:get,addEventListener:listen},
     Image:class {async decode(){}},setTimeout,clearTimeout
   });
   const viewer=reader.create();
   const open=id=>viewer.open({name:id,id,type:"image/png"},null,"blob:"+id,{page:1});
-  return {get,view,pages,reader,viewer,open,data};
+  return {get,view,pages,reader,viewer,open,data,handlers};
 }
 
 test("zoom : conserver la ligne sous le surligneur et revenir à la largeur",async()=>{
@@ -69,5 +70,49 @@ test("lecture : un décodage tardif ne remplace pas le document suivant",async()
   await open("b");
   await a;
   assert.equal(pages.children[0].alt,"b");
+  viewer.clear();
+});
+
+function gesture(pages, distance, target=pages) {
+  return {cancelable:true,preventDefault(){this.blocked=true;}, touches:[
+    {clientX:160-distance/2,clientY:300,target:pages},
+    {clientX:160+distance/2,clientY:300,target}
+  ]};
+}
+
+test("pincement centré sur le patron, bornes du zoom et fin du geste",async()=>{
+  const {handlers,pages,view,viewer,open,get}=setup();
+  await open("a");
+  view.scrollTop=200;
+  handlers.touchstart(gesture(pages,100));
+  handlers.touchmove(gesture(pages,200));
+  assert.equal(get("zoom-fit").textContent,"200 %");
+  assert.equal(view.scrollTop,500);
+  assert.equal(view.scrollLeft,150);
+  handlers.touchmove(gesture(pages,600));
+  assert.equal(get("zoom-fit").textContent,"400 %");
+  handlers.touchmove(gesture(pages,30));
+  assert.equal(get("zoom-fit").textContent,"100 %");
+  handlers.touchend();
+  handlers.touchmove(gesture(pages,200));
+  assert.equal(get("zoom-fit").textContent,"100 %");
+  viewer.clear();
+});
+
+test("zoom de page bloqué hors patron, défilement à un doigt préservé",async()=>{
+  const {handlers,pages,viewer,open,get}=setup();
+  await open("a");
+  const mixed=gesture(pages,100,get("add-row"));
+  handlers.touchstart(mixed);
+  assert.ok(mixed.blocked);
+  handlers.touchmove(gesture(pages,200));
+  assert.equal(get("zoom-fit").textContent,"100 %");
+  const single=gesture(pages,100);
+  single.touches.pop();
+  handlers.touchstart(single);
+  handlers.touchmove(single);
+  assert.ok(!single.blocked);
+  handlers.gesturestart(single);
+  assert.ok(single.blocked);
   viewer.clear();
 });
