@@ -178,9 +178,34 @@ const MonTricot = (() => {
     // Un changement de fréquence conserve les séries et les rangs saisis.
     // Seule une correction explicite de l'utilisateur peut les changer.
     if (item.goal !== null && item.completedSeries === item.goal) item.status = "finished";
+    const previous = project.counters[index];
     const validated = counter(item);
+    const sameProgress = ["frequency", "currentRows", "completedSeries", "goal"]
+      .every(key => previous[key] === validated[key]);
+    const compatibleStatus = previous.status === validated.status ||
+      (previous.status !== "finished" && validated.status !== "finished");
+    if (sameProgress && compatibleStatus) {
+      validated.notice = previous.notice;
+      if (previous.name !== validated.name) {
+        for (const entry of project.history) {
+          entry.before.counters[index].name = validated.name;
+          entry.after.counters[index].name = validated.name;
+        }
+      }
+      const latest = project.history.at(-1);
+      if (latest && previous.status !== validated.status) {
+        // Mémoriser les pauses postérieures au rang sans changer qui l’a tricoté.
+        const pauses = new Set(latest.pauses);
+        if (pauses.has(counterId)) pauses.delete(counterId);
+        else pauses.add(counterId);
+        if (pauses.size) latest.pauses = [...pauses];
+        else delete latest.pauses;
+        latest.after.counters[index].status = validated.status;
+      }
+    } else {
+      project.history = [];
+    }
     project.counters[index] = validated;
-    project.history = [];
     return validated;
   }
   function toggleCounter(project, counterId) {
@@ -190,7 +215,10 @@ const MonTricot = (() => {
     return editCounter(project, counterId, { status: item.status === "active" ? "paused" : "active" });
   }
   function resetCounter(project, counterId) {
-    return editCounter(project, counterId, { currentRows: 0, completedSeries: 0, status: "active" });
+    const reset = editCounter(project, counterId, { currentRows: 0, completedSeries: 0, status: "active" });
+    reset.notice = false;
+    project.history = [];
+    return reset;
   }
   function deleteCounter(project, counterId) {
     if (!project.counters.some((item) => item.id === counterId)) throw new Error("Sous-compteur introuvable.");
@@ -251,10 +279,21 @@ const MonTricot = (() => {
       const current = snapshot(project);
       const history = project.history.map((entry) => {
         if (!entry || typeof entry !== "object") throw new Error("Historique invalide.");
-        return { before: snapshot(entry.before), after: snapshot(entry.after) };
+        const checked = { before: snapshot(entry.before), after: snapshot(entry.after) };
+        if (entry.pauses !== undefined) {
+          if (!Array.isArray(entry.pauses) || new Set(entry.pauses).size !== entry.pauses.length) throw new Error("Historique de pause invalide.");
+          checked.pauses = [...entry.pauses];
+        }
+        return checked;
       });
       for (let i = 0; i < history.length; i++) {
-        if (!equal(nextRow(history[i].before), history[i].after) || (i > 0 && !equal(history[i - 1].after, history[i].before))) throw new Error("Historique incohérent.");
+        const expected = nextRow(history[i].before);
+        for (const id of history[i].pauses ?? []) {
+          const item = expected.counters.find(counter => counter.id === id);
+          if (!item || item.status === "finished") throw new Error("Historique de pause incohérent.");
+          item.status = item.status === "active" ? "paused" : "active";
+        }
+        if (!equal(expected, history[i].after) || (i > 0 && !equal(history[i - 1].after, history[i].before))) throw new Error("Historique incohérent.");
       }
       if (history.length && !equal(history.at(-1).after, current)) throw new Error("Historique incompatible avec les compteurs.");
       const pattern = validatePattern(project.pattern);
@@ -819,7 +858,8 @@ if (typeof document !== "undefined") (() => {
     $("total-rows").textContent = project.totalRows;
     $("yarn-used").textContent = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(project.yarnBalls);
     renderTimer();
-    $("undo-row").disabled = project.history.length === 0;
+    $("undo-row").disabled = project.totalRows === 0;
+    $("undo-row").classList.toggle("no-history", project.history.length === 0);
     $("undo-help").textContent = project.history.length ? `${project.history.length} ajout${project.history.length > 1 ? "s" : ""} annulable${project.history.length > 1 ? "s" : ""} · 100 derniers au maximum` : "L’annulation sera disponible après le prochain ajout de rang.";
     renderRowButton();
     const list = $("subcounters");
@@ -956,7 +996,13 @@ if (typeof document !== "undefined") (() => {
       cooldownTimeout = setTimeout(renderRowButton, Math.ceil(rowGuard.remaining()) + 10);
     } catch (error) { render(error.message); }
   });
-  $("undo-row").addEventListener("click", () => commit(() => M.undoRow(activeProject()), "Dernier rang annulé."));
+  $("undo-row").addEventListener("click", () => {
+    if (!activeProject().history.length) {
+      $("milestone").textContent = "Aucun rang à annuler dans l’historique. Le prochain ajout sera annulable.";
+      return;
+    }
+    commit(() => M.undoRow(activeProject()), "Dernier rang annulé.");
+  });
   $("reset-counter").addEventListener("click", () => {
     if (!window.confirm("Réinitialiser ce sous-compteur et le réactiver ? Le total de l’ouvrage sera conservé. L’historique d’annulation sera effacé.")) return;
     commit(() => M.resetCounter(activeProject(), editingCounterId), "Sous-compteur réinitialisé."); closeCounter();

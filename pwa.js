@@ -2,7 +2,7 @@
 
 const MonTricotPWA = (() => {
   // Contrôleur isolé pour tester les changements de visibilité et les requêtes concurrentes.
-  function createWakeLockController({ navigator: nav, document: doc, onStatus }) {
+  function createWakeLockController({ navigator: nav, document: doc, onStatus, schedule = setTimeout, unschedule = clearTimeout }) {
     const supported = typeof nav.wakeLock?.request === "function";
     let enabled = false;
     let sentinel = null;
@@ -11,7 +11,25 @@ const MonTricotPWA = (() => {
     let suspended = false;
     const eligible = () => enabled && supported && !suspended && doc.visibilityState === "visible";
     function report(status) { onStatus(status); }
+    let retry = null, attempts = 0;
+    function cancelRetry() {
+      if (retry !== null) unschedule(retry);
+      retry = null;
+    }
+    function lost() {
+      report(eligible() ? "unavailable" : (enabled ? "background" : "off"));
+      // Une libération système peut survenir sans changement de visibilité.
+      const delays = [1000, 5000, 20000];
+      if (!eligible() || retry !== null || attempts >= delays.length) return;
+      retry = schedule(() => {
+        retry = null;
+        if (eligible()) void sync();
+      }, delays[attempts++]);
+      retry?.unref?.();
+    }
     function release() {
+      cancelRetry();
+      attempts = 0;
       generation += 1;
       const previous = sentinel;
       sentinel = null;
@@ -22,8 +40,10 @@ const MonTricotPWA = (() => {
       if (!eligible()) {
         release(); report(enabled ? "background" : "off"); return;
       }
+      if (sentinel?.released) sentinel = null;
       if (sentinel) { report("on"); return; }
       if (pending) return;
+      cancelRetry();
       pending = true;
       const token = generation;
       report("requesting");
@@ -33,17 +53,19 @@ const MonTricotPWA = (() => {
           await acquired.release();
         } else {
           sentinel = acquired;
+          const acquiredAt = Date.now();
           acquired.addEventListener("release", () => {
             if (sentinel === acquired) {
               sentinel = null;
-              report(eligible() ? "unavailable" : (enabled ? "background" : "off"));
+              if (Date.now() - acquiredAt > 30000) attempts = 0;
+              lost();
             }
           });
-          if (acquired.released) { sentinel = null; report("unavailable"); }
+          if (acquired.released) { sentinel = null; lost(); }
           else report("on");
         }
       } catch {
-        if (token === generation) report(eligible() ? "unavailable" : (enabled ? "background" : "off"));
+        if (token === generation) lost();
       } finally {
         pending = false;
         // Repartir après une ancienne requête, mais jamais boucler sur un refus système.
@@ -53,6 +75,9 @@ const MonTricotPWA = (() => {
     return {
       supported,
       setEnabled(value) { enabled = supported && Boolean(value); if (!enabled) release(); return sync(); },
+      activity() {
+        if (eligible() && !pending && (!sentinel || sentinel.released)) return sync();
+      },
       visibilityChanged() { return sync(); },
       pageHidden() { suspended = true; release(); report(enabled ? "background" : (supported ? "off" : "unsupported")); },
       pageShown() { suspended = false; return sync(); }
@@ -131,6 +156,8 @@ const MonTricotPWA = (() => {
       void wake.visibilityChanged();
       if (document.visibilityState === "visible") checkInBackground();
     });
+    window.addEventListener("focus", () => void wake.activity());
+    document.addEventListener("pointerdown", () => void wake.activity(), {passive:true});
     window.addEventListener("pagehide", () => wake.pageHidden());
     window.addEventListener("pageshow", () => { void wake.pageShown(); });
 

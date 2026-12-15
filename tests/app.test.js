@@ -98,10 +98,10 @@ test("corrections manuelles indépendantes du total et invalidation de l’histo
   const before = copy(p); M.addRow(p); M.undoRow(p); assert.deepEqual(p, before);
 });
 
-test("toutes les mutations de sous-compteur invalident l’ancien historique", () => {
+test("les modifications incompatibles invalident l’ancien historique", () => {
   const mutations = [
-    (p, c) => M.editCounter(p, c.id, { name: "Torsades" }),
-    (p, c) => M.toggleCounter(p, c.id),
+    (p, c) => M.editCounter(p, c.id, { frequency: 10 }),
+    (p, c) => M.editCounter(p, c.id, { goal: 5 }),
     (p) => add(p),
     (p, c) => M.resetCounter(p, c.id),
     (p, c) => M.deleteCounter(p, c.id),
@@ -232,4 +232,42 @@ test("les ouvrages restent indépendants", () => {
   M.toggleCounter(a, a.counters[0].id); M.resetProject(a);
   assert.equal(b.totalRows, 9); assert.deepEqual(counts(b), [[3, 1, "active"]]);
   assert.equal(b.history.length, 9);
+});
+
+test("annuler après pause, reprise, renommage et rechargement plusieurs heures après", () => {
+  const p = project(), a = add(p, 2), b = add(p, 3);
+  rows(p, 2);
+  M.toggleCounter(p, a.id);
+  M.addRow(p);
+  M.toggleCounter(p, a.id);
+  M.editCounter(p, b.id, {name:"Motif"});
+  M.editCounter(p, b.id, {});
+  const s = state(p);
+  M.startTimer(s,p.id,1000);
+  const saved = M.stateForStorage(s, 1000 + 8 * 3600000);
+  const q = M.validateState(copy(saved)).projects[0];
+  assert.equal(q.history.length,3);
+  M.undoRow(q);
+  assert.deepEqual(counts(q),[[0,1,"paused"],[2,0,"active"]]);
+  M.undoRow(q);
+  assert.deepEqual(counts(q),[[1,0,"active"],[1,0,"active"]]);
+  assert.equal(q.counters[1].name,"Motif");
+  assert.doesNotThrow(()=>M.validateState(state(q)));
+  M.undoRow(q);
+  assert.equal(q.totalRows,0);
+});
+
+test("annulation après pause à la frontière de série et contrôle des transitions", () => {
+  const p=project(), a=add(p,2);
+  rows(p,2);
+  const before=copy(p);
+  M.toggleCounter(p,a.id); M.toggleCounter(p,a.id);
+  assert.deepEqual(p,before);
+  M.toggleCounter(p,a.id);
+  const invalid=copy(p);
+  invalid.history.at(-1).pauses=["inconnu"];
+  assert.throws(()=>M.validateState(state(invalid)),/pause/);
+  const q=M.validateState(state(p)).projects[0];
+  M.undoRow(q);
+  assert.deepEqual(counts(q),[[1,0,"active"]]);
 });

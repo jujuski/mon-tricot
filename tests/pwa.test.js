@@ -265,3 +265,36 @@ test("PDF.js : moteur, worker, polices et décodeurs disponibles hors connexion 
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), fs.readFileSync(path.join(root,base,name)));
   }
 });
+
+test("wake lock : réacquisition après libération spontanée et arrêt en arrière-plan",async()=>{
+  const locks=[], tasks=new Set(),doc={visibilityState:"visible"};
+  const wake=PWA.createWakeLockController({
+    navigator:{wakeLock:{async request(){const s=sentinel();locks.push(s);return s;}}},
+    document:doc,onStatus(){},schedule(fn){tasks.add(fn);return fn;},unschedule(fn){tasks.delete(fn);}
+  });
+  await wake.setEnabled(true);
+  await locks[0].release();
+  assert.equal(tasks.size,1);
+  const [retry]=tasks;tasks.delete(retry);retry();await new Promise(setImmediate);
+  assert.equal(locks.length,2);
+  await locks[1].release();wake.pageHidden();
+  assert.equal(tasks.size,0);
+  await wake.activity();assert.equal(locks.length,2);
+  await wake.pageShown();assert.equal(locks.length,3);
+  await locks[2].release();await wake.setEnabled(false);assert.equal(tasks.size,0);
+});
+
+test("wake lock : refus répétés bornés puis reprise au toucher sans doublon",async()=>{
+  const tasks=[],locks=[];let calls=0;
+  const wake=PWA.createWakeLockController({
+    navigator:{wakeLock:{async request(){if(++calls<=4)throw Error();const s=sentinel();locks.push(s);return s;}}},
+    document:{visibilityState:"visible"},onStatus(){},schedule(fn){tasks.push(fn);return fn;},unschedule(){}
+  });
+  await wake.setEnabled(true);
+  for(let i=0;i<3;i++){tasks.shift()();await new Promise(setImmediate);}
+  assert.equal(calls,4);assert.equal(tasks.length,0);
+  await Promise.all([wake.activity(),wake.activity()]);assert.equal(locks.length,1);
+  locks[0].released=true;
+  await wake.activity();assert.equal(locks.length,2);
+  await wake.setEnabled(false);
+});

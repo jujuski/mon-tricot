@@ -235,7 +235,9 @@ summary { min-height:48px; padding:14px 0; cursor:pointer; font-size:14px; font-
 #reader-scroll { overflow:auto; height:100%; background:white; box-shadow:0 1px 5px #163a2512; overflow-anchor:none; overscroll-behavior:contain; }
 .reader-tools { padding:4px 15px 0; }
 .reader-tools button { background:none; }
-#reader-marker-controls { padding:0 20px; }
+#reader-marker-controls { padding:8px 15px 0; }
+#return-marker { min-height:40px; padding:0 10px; background:#e5eee4; color:#315948; }
+#undo-row.no-history { opacity:.55; }
 .row-controls { order:1; display:flex; flex:none; gap:10px; padding:10px 16px 14px; background:var(--paper); }
 .row-controls button { border-radius:18px; min-height:60px; margin:0; }
 #undo-row { flex:none; width:60px; background:white; display:grid; place-items:center; }

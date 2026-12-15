@@ -66,9 +66,12 @@ ou retirer cet objectif et choisir l’état Actif.
 
 L’annulation restaure exactement l’état précédant chaque ajout de rang, y compris
 les pauses et objectifs. Les 100 derniers ajouts sont conservés par ouvrage et
-restent annulables après rechargement. Ajouter, régler, corriger, réinitialiser,
-supprimer ou mettre en pause un sous-compteur efface cet historique pour prévenir
-une restauration incohérente. Les prochains ajouts seront de nouveau annulables.
+restent annulables après rechargement, sans limite de temps. Mettre en pause,
+reprendre, renommer ou enregistrer sans changement conserve cet historique.
+Annuler rétablit les pauses telles qu’elles étaient juste avant le rang annulé.
+Ajouter, réinitialiser ou supprimer un sous-compteur, corriger les valeurs,
+changer la fréquence, l’objectif ou l’état terminé efface l’historique.
+Les prochains ajouts seront de nouveau annulables.
 Les notes, documents, repères, pelotes et le chronomètre sont indépendants de cet
 historique. Confirmer une série conserve la possibilité d’annuler le rang.
 Une confirmation est liée au rang : annuler puis retricoter la frontière permet
@@ -191,8 +194,10 @@ conserve l’ancienne version. Le nettoyage ne concerne que les anciens caches d
 scope : ni localStorage ni IndexedDB ne sont effacés par les mises à jour.
 
 L’option « Garder l’écran allumé pendant le tricot » utilise Screen Wake Lock,
-désactivé par défaut, avec reprise à la visibilité et dégradation silencieuse si
-indisponible. Elle ne remplace pas un essai sur iPhone physique.
+désactivé par défaut. Après une interruption par le système, trois nouvelles
+tentatives sont espacées de 1, 5 puis 20 secondes si l’application est visible.
+Un geste ou un retour au premier plan permet également de redemander le maintien.
+Le système peut refuser la demande. Vérifier le statut dans les paramètres.
 
 ## Fichiers à publier manuellement
 
@@ -209,8 +214,8 @@ Dessin original dans `icons/icon.svg`. PNG 192/512, maskable 512, Apple Touch Ic
 swift -module-cache-path /tmp/mon-tricot-swift-cache scripts/generate-icons.swift
 ```
 
-La suite comprend 94 tests, dont 8 pour le lecteur et son cache et 15 pour la séance visuelle, les repères, les
-confirmations et la protection des appuis, ainsi que les 71 scénarios précédents.
+La suite comprend 98 tests, dont 8 pour le lecteur et son cache et 15 pour la séance visuelle, les repères, les
+confirmations et la protection des appuis, ainsi que 75 autres scénarios.
 Les tests de transfert JSON retiré ont été remplacés par des contrôles de
 persistance locale et d’absence des commandes de transfert.
 Les détails et essais restant à faire sur téléphone figurent dans `TESTS-PWA.md`.
